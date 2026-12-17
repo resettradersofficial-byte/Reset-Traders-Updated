@@ -3,7 +3,7 @@ import {
   auth,
   cleanEmail,
   ensureBuyerAccount
-} from "./firebase.js?v=20261118-video";
+} from "./firebase.js?v=20261217a";
 
 export const PLANS = {
   course: {

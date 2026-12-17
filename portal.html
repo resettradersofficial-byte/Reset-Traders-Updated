@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261118-video">
+<link rel="stylesheet" href="styles.css?v=20261217a">
 <style>
   .portal-home { min-height: 100vh; display: grid; place-items: center; padding: 32px 20px; background: var(--black); }
   .portal-home-card { width: 100%; max-width: 420px; text-align: center; padding: 40px 28px; border: 1px solid #222; border-radius: 16px; background: #111; }
@@ -54,24 +54,25 @@
 -------------------------------------- -->
 <div id="login-overlay">
   <div class="login-box">
-    <button class="login-close" onclick="closeLogin()">&times;</button>
+    <button class="login-close" onclick="closeLogin()" aria-label="Close">&times;</button>
     <div class="login-logo">RESET<span>.</span>TRADERS</div>
     <div class="login-sub" id="login-sub">Student Portal — Enter your credentials</div>
     <div class="form-group">
-      <label>EMAIL / USERNAME</label>
-      <input type="text" id="login-email" placeholder="your@email.com" />
+      <label for="login-email">EMAIL</label>
+      <input type="email" id="login-email" placeholder="your@email.com" autocomplete="username" />
     </div>
     <div class="form-group">
-      <label>PASSWORD</label>
+      <label for="login-pass">PASSWORD</label>
       <div style="position:relative;">
-        <input type="password" id="login-pass" placeholder="••••••••" style="padding-right:44px;" />
+        <input type="password" id="login-pass" placeholder="••••••••" autocomplete="current-password" style="padding-right:44px;" />
         <button type="button" onclick="togglePassVis('login-pass','login-pass-eye')" id="login-pass-eye"
           style="position:absolute;right:0;top:0;height:100%;width:42px;background:transparent;border:none;cursor:pointer;color:var(--gray-light);font-size:16px;display:flex;align-items:center;justify-content:center;"
           title="Show/hide password">Show</button>
       </div>
     </div>
     <button class="login-btn" onclick="doLogin()">ACCESS PORTAL -></button>
-    <div class="login-err" id="login-err">Invalid credentials. Please try again.</div>
+    <div class="login-err" id="login-err" role="status">Invalid credentials. Please try again.</div>
+    <button type="button" onclick="forgotPassword()" style="display:block;margin:14px auto 0;padding:6px;background:none;border:0;color:var(--gray-light);font:600 13px inherit;font-family:inherit;text-decoration:underline;cursor:pointer;">Forgot password?</button>
   </div>
 </div>
 
@@ -83,6 +84,7 @@
     <div class="portal-brand">RESET<span>.</span>TRADERS <span style="color:var(--gray-light);font-size:12px;font-weight:600;margin-left:8px;">Student Portal</span></div>
     <div class="portal-user">
       <span id="portal-username">Student</span>
+      <a class="portal-logout" id="portal-reset-link" href="/course/" style="display:none;text-decoration:none;">Your Personal Reset</a>
       <a class="portal-logout" href="journal/" style="text-decoration:none;">Journal Pro</a>
       <button class="portal-logout" onclick="logout()">Log Out</button>
     </div>
@@ -145,7 +147,7 @@
         <h3 class="doubts-title">&#128172; Doubts & Feedback</h3>
         <p class="doubts-sub">Ask a question or leave feedback about this lesson. Omkar will respond in the next session.</p>
         <div class="doubt-form">
-          <textarea id="doubt-input" placeholder="Type your doubt or feedback about this lesson..." rows="3"></textarea>
+          <textarea id="doubt-input" maxlength="2000" placeholder="Type your doubt or feedback about this lesson..." rows="3"></textarea>
           <button class="doubt-submit" onclick="submitDoubt()">Submit</button>
         </div>
         <div class="doubts-list" id="doubts-list"></div>
@@ -198,8 +200,8 @@
           </div>
         </div>
         <div class="admin-field">
-          <label>Video URL <span style="color:#555;font-weight:500;">(GitHub Release MP4, YouTube, or secure video URL)</span></label>
-          <input type="text" id="new-video" placeholder="https://github.com/USER/REPO/releases/download/course-v1/lesson-01.mp4" />
+          <label>Video URL <span style="color:#555;font-weight:500;">(r2: and the file name, or a YouTube link)</span></label>
+          <input type="text" id="new-video" placeholder="r2:Module-01-Intro.mp4" />
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
           <div class="admin-field">
@@ -388,6 +390,6 @@
 
 
 
-<script type="module" src="app.js?v=20261118-video"></script>
+<script type="module" src="app.js?v=20261217a"></script>
 </body>
 </html>

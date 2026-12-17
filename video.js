@@ -1,7 +1,7 @@
 // Private course videos: the files live in Cloudflare R2 behind the "course-video" Worker.
 // A lesson's video can be written as "r2:<file name>.mp4". Old GitHub release links to the same
 // file name still work: they are looked up in R2 instead of GitHub.
-import { auth } from "./firebase.js?v=20261118-video";
+import { auth } from "./firebase.js?v=20261217a";
 
 export const VIDEO_WORKER = "https://course-video.resettradersofficial.workers.dev";
 

@@ -241,6 +241,7 @@ onAuthStateChanged(auth, (user) => {
   S.user = user;
   S.profile = null;
   S.entries = [];
+  S.hasSeat = false;
   if (!user) {
     // Signed out (or never signed in): returning traders land on "Sign in", not "Start your journal".
     $("auth-pass").value = "";
@@ -275,7 +276,9 @@ onAuthStateChanged(auth, (user) => {
 async function loadAccess() {
   try {
     const snap = await getDoc(doc(db, "journalAccess", S.user.uid));
+    S.hasSeat = !!(snap.exists() && snap.data().resetBonus); // written when a course seat is paid
     setPlanPill(snap.exists() ? snap.data() : null);
+    if (S.hasSeat && S.tab === "week") renderAll();
   } catch (_) { setPlanPill(null); }
 }
 function setPlanPill(access) {
@@ -813,7 +816,7 @@ function renderWeek() {
   }
   if (series.length > 1) {
     report.push(`<div class="trend" style="grid-template-columns:repeat(${series.length},1fr)" aria-label="Hijacked trades per week, last ${series.length} weeks">${trend}</div>
-      <div class="trend-axis"><span>${series.length} weeks ago</span><span>${S.weekOffset === 0 ? "this week" : "that week"}</span></div>`);
+      <div class="trend-axis"><span>${series.length - 1} week${series.length === 2 ? "" : "s"} ${S.weekOffset === 0 ? "ago" : "before"}</span><span>${S.weekOffset === 0 ? "this week" : "that week"}</span></div>`);
   }
   const extra = [];
   extra.push(stat("Urges caught", s.urgesCaught, { sub: s.checks ? `${s.checks} Ego Check${s.checks === 1 ? "" : "s"}` : "use the 60-Second Ego Check" }));
@@ -858,7 +861,7 @@ function renderWeek() {
     parts.push(`<div class="callout left-amber"><div class="step-tag">Your stop rule</div>
       <p class="rule">When the ${h} shows up, I ${esc(H[h].rule)}.</p></div>`);
   }
-  if (h && S.weekOffset === 0 && (span.hijackNet < 0 || span.tiltNet < 0)) parts.push(offerCard(h, c));
+  if (h && !S.hasSeat && S.weekOffset === 0 && (span.hijackNet < 0 || span.tiltNet < 0)) parts.push(offerCard(h, c));
   if (s.trades || s.checks) {
     parts.push(`<div class="callout left-green"><div class="step-tag">A witness</div>
       <h4>Share your week with one person.</h4><p>Tracking works better when someone else sees it. This shares counts only, never money.</p>
@@ -1144,8 +1147,9 @@ function addReminder(hhmm, kind) {
     return;
   }
   const url = googleCalUrl(time);
-  const win = window.open(url, "_blank", "noopener");
-  if (!win && !standalone()) location.href = url; // pop-up blocked: open it here instead
+  const win = window.open(url, "_blank"); // "noopener" here always returns null, which read as "blocked"
+  if (win) win.opener = null;
+  else if (!standalone()) location.href = url; // pop-up blocked: open it here instead
   toast(`Tap Save in Google Calendar. It will remind you at ${time}, Monday to Friday.`);
 }
 $("habit").addEventListener("click", (ev) => {

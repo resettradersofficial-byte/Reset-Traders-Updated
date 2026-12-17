@@ -6,8 +6,8 @@ import {
   auth, db, safeText, getUserProfile, isAdminProfile, registerActiveSession, watchSingleSession, clearActiveSession,
   collection, doc, getDoc, getDocs, onSnapshot, orderBy, query, setDoc, deleteDoc, serverTimestamp,
   signInWithEmailAndPassword, signOut, onAuthStateChanged
-} from "/firebase.js?v=20261118-video";
-import { privateVideoUrl } from "/video.js?v=20261118-video";
+} from "/firebase.js?v=20261217a";
+import { privateVideoUrl } from "/video.js?v=20261217a";
 import { sketchHtml } from "/course/sketch.js?v=20261120";
 import { sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
 import { writeBatch } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
@@ -29,7 +29,7 @@ function toast(text) {
   const t = $("toast"); t.textContent = text; t.classList.add("show");
   clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove("show"), 2600);
 }
-function show(id) { for (const g of ["gate-login", "gate-wait", "app"]) $(g).hidden = g !== id; }
+function show(id) { for (const g of ["gate-loading", "gate-login", "gate-wait", "app"]) $(g).hidden = g !== id; }
 const showCode = (code) => /^([0-9]+|F).[0-9]+$/.test(code || "");
 function store(key, value) { try { if (value === undefined) return localStorage.getItem(key); localStorage.setItem(key, value); } catch (_) { return null; } }
 
@@ -62,7 +62,15 @@ onAuthStateChanged(auth, async (user) => {
   S.user = user;
   if (!user) { show("gate-login"); return; }
   let profile = null;
-  try { profile = await getUserProfile(user.uid); } catch (_) {}
+  try { profile = await getUserProfile(user.uid); }
+  catch (_) {
+    // A dropped connection must not look like "you have no seat".
+    if (S.user !== user) return;
+    $("wait-title").textContent = "We couldn't check your seat";
+    $("wait-text").innerHTML = `That's usually the connection. Check it, then <a href="/course/">try again</a>. If it keeps happening, <a href="/contact/">write to us</a>.`;
+    show("gate-wait"); return;
+  }
+  if (S.user !== user) return; // signed out or switched account while this was loading
   S.profile = profile;
   S.admin = isAdminProfile(profile);
   if (!S.admin && !hasSeat(profile)) {
@@ -79,7 +87,7 @@ onAuthStateChanged(auth, async (user) => {
     await registerActiveSession(user);
     S.unsubs.push(watchSingleSession(user, async () => {
       await signOut(auth);
-      setLoginMsg("You were signed out because this account logged in on another device.", "error");
+      setLoginMsg("You were signed out because this account logged in on another device or browser.", "error");
     }));
   } catch (_) {}
   await loadCourse();
@@ -99,7 +107,9 @@ $("login-form").addEventListener("submit", async (e) => {
   try { await signInWithEmailAndPassword(auth, email, password); setLoginMsg(""); }
   catch (err) {
     const code = err?.code || "";
-    setLoginMsg(code.includes("too-many") ? "Too many attempts. Wait a minute and try again." : "That email and password don't match. Try again, or reset your password.", "error");
+    setLoginMsg(code.includes("too-many") ? "Too many attempts. Wait a minute and try again."
+      : code.includes("network") ? "No connection. Check it and try again."
+      : "That email and password don't match. Try again, or reset your password.", "error");
   } finally { $("login-btn").disabled = false; }
 });
 $("forgot").addEventListener("click", async () => {
@@ -133,14 +143,21 @@ async function loadCourse() {
   if (!S.lessons.length) { $("lesson").innerHTML = `<p class="locked-note">No lessons are published yet.</p>`; return; }
   try { const p = await getDoc(doc(db, "users", S.user.uid, "resetState", "prefs")); S.hijack = p.exists() ? p.data().hijack || "" : ""; } catch (_) {}
   renderHijackBtn();
+  // The ticked proofs decide which modules are open, so wait for them before picking the lesson to show.
+  const proofsCol = collection(db, "users", S.user.uid, "resetProofs");
+  const setProofs = (snap) => { S.proofs = new Set(snap.docs.map((d) => d.id)); };
+  try { setProofs(await getDocs(proofsCol)); } catch (_) {}
   if (S.proofUnsub) S.proofUnsub();
-  S.proofUnsub = onSnapshot(collection(db, "users", S.user.uid, "resetProofs"), (snap) => {
-    S.proofs = new Set(snap.docs.map((d) => d.id));
-    renderSide(); renderProgress(); syncProofBoxes();
-  });
+  S.proofUnsub = onSnapshot(proofsCol, (snap) => {
+    setProofs(snap);
+    renderSide(); renderProgress(); syncProofBoxes(); renderPager();
+  }, () => {});
   S.unsubs.push(() => { if (S.proofUnsub) S.proofUnsub(); S.proofUnsub = null; });
-  const start = (location.hash.slice(1) && S.lessons.find((l) => l.id === location.hash.slice(1))) || S.lessons.find((l) => l.id === store("rt_reset_last")) || S.lessons[0];
+  // The link's lesson, else the last one opened, else the first: whichever exists and is open to this student.
+  const locks = lockMap();
+  const start = [location.hash.slice(1), store("rt_reset_last")].map((id) => id && findItem(id)).find((item) => item && locks[item.module]) || sequence()[0];
   openLesson(start.id, false);
+  renderProgress();
   if (!S.hijack && !S.admin) setTimeout(() => $("hijack-dlg").showModal(), 600);
 }
 
@@ -216,6 +233,16 @@ function renderProgress() {
 // ---------- a lesson ----------
 function sequence() { return S.modules.flatMap((m) => visibleLessons(m.id)); }
 
+// Previous / Next. Redrawn when a proof is ticked, so Next appears as soon as the next module opens.
+function renderPager() {
+  const pager = document.querySelector("#lesson .pager"); if (!pager) return;
+  const seq = sequence(); const i = seq.findIndex((l) => l.id === S.current);
+  const prev = seq[i - 1], next = seq[i + 1];
+  pager.innerHTML = `
+      ${prev ? `<button class="btn secondary" type="button" data-go="${safeText(prev.id)}">← Previous</button>` : "<span></span>"}
+      ${next ? (lockMap()[next.module] ? `<button class="btn" type="button" data-go="${safeText(next.id)}">Next →</button>` : `<span class="locked-note" style="padding:10px 14px">Tick every proof in this module to open the next one.</span>`) : "<span></span>"}`;
+}
+
 async function openLesson(id, scroll = true) {
   const item = findItem(id);
   if (!item) return;
@@ -243,17 +270,12 @@ async function openLesson(id, scroll = true) {
       <div class="content" id="content">${cleanHtml(lesson.html)}</div>
       ${item.type === "drill-slot" ? `<p><button class="link" type="button" data-pick-hijack>Not your hijack? Change it</button></p>` : ""}`;
   }
-  const seq = sequence(); const i = seq.findIndex((l) => l.id === item.id);
-  const prev = seq[i - 1], next = seq[i + 1];
-  const nextOpen = next && locks[next.module];
   $("lesson").innerHTML = `
     <p class="crumb">${safeText(crumb)}</p>
     <h1 class="lesson-title">${safeText(lesson && item.type !== "drill-slot" && showCode(lesson.code) ? lesson.code + " " : "")}${safeText(item.type === "drill-slot" ? item.title : lesson.title)}</h1>
     ${body}
-    <div class="pager">
-      ${prev ? `<button class="btn secondary" type="button" data-go="${safeText(prev.id)}">← Previous</button>` : "<span></span>"}
-      ${next ? (nextOpen ? `<button class="btn" type="button" data-go="${safeText(next.id)}">Next →</button>` : `<span class="locked-note" style="padding:10px 14px">Tick every proof in this module to open the next one.</span>`) : "<span></span>"}
-    </div>`;
+    <div class="pager"></div>`;
+  renderPager();
   if (lesson && item.type !== "drill-slot") { attachProofs(lesson); initTools(lesson); }
   if (lesson?.video) loadVideo(lesson.video);
   if (lesson?.audio) loadAudio(lesson.audio);
@@ -328,11 +350,11 @@ function syncProofBoxes() {
 async function setProof(lesson, proofId, done, label) {
   const ref = doc(db, "users", S.user.uid, "resetProofs", proofId);
   label.querySelector("input").disabled = true;
+  const before = lockMap(); // read before saving: the live listener updates S.proofs during the save
   try {
     if (done) await setDoc(ref, { proofId, lessonId: lesson.id, doneAt: serverTimestamp() });
     else await deleteDoc(ref);
     if (done) {
-      const before = lockMap();
       S.proofs.add(proofId);
       const after = lockMap();
       const opened = S.modules.find((m) => !before[m.id] && after[m.id]);

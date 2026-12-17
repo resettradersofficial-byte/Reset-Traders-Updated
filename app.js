@@ -12,11 +12,12 @@ import {
   paths,
   registerActiveSession,
   safeText,
+  sendPasswordReset,
   signInWithEmailAndPassword,
   signOut,
   watchSingleSession
-} from "./firebase.js?v=20261118-video";
-import { proceedToRazorpay, startPayment } from "./payment.js?v=20261118-video";
+} from "./firebase.js?v=20261217a";
+import { proceedToRazorpay, startPayment } from "./payment.js?v=20261217a";
 import {
   loadPortal,
   nextLesson,
@@ -24,7 +25,7 @@ import {
   submitDoubt,
   toggleMobDrawer,
   unloadPortal
-} from "./portal.js?v=20261118-video";
+} from "./portal.js?v=20261217a";
 import {
   addLesson,
   addStudent,
@@ -36,6 +37,7 @@ import {
   downloadLeads,
   editLesson,
   exportData,
+  handleTestiDrop,
   handleTestiFile,
   loadAdmin,
   previewAdminVideo,
@@ -46,7 +48,7 @@ import {
   toggleStudent,
   toggleTestiMedia,
   unloadAdmin
-} from "./admin.js?v=20261118-video";
+} from "./admin.js?v=20261217a";
 
 let loginMode = "student";
 let sessionUnsubscribe = null;
@@ -59,9 +61,16 @@ function $(id) {
   return document.getElementById(id);
 }
 
-function setLoginError(message) {
+// Your Personal Reset lives at /course/ (same login). Open from this moment for paid seats.
+const RESET_OPENS_MS = Date.parse("2027-01-01T00:00:00+05:30");
+function hasOpenResetSeat(profile) {
+  return ["founding", "standard"].includes(profile?.reset?.status) && Date.now() >= RESET_OPENS_MS;
+}
+
+function setLoginError(message, ok = false) {
   const err = $("login-err");
   if (!err) return;
+  err.style.color = ok ? "var(--green)" : "";
   err.textContent = message || "Invalid credentials. Please try again.";
   err.style.display = message ? "block" : "none";
 }
@@ -98,8 +107,8 @@ export function showPage(page) {
 export function openLogin(mode = "student") {
   loginMode = mode;
   $("login-sub").textContent = mode === "admin"
-    ? "Admin Panel - Sign in with Firebase Auth"
-    : "Student Portal - Sign in with Firebase Auth";
+    ? "Admin panel: log in with your admin account"
+    : "Student portal: use the email and password from checkout";
   $("login-email").value = auth.currentUser?.email || "";
   $("login-pass").value = "";
   setLoginError("");
@@ -111,27 +120,48 @@ export function closeLogin() {
   $("login-overlay").classList.remove("active");
 }
 
+export async function forgotPassword() {
+  const email = $("login-email").value.trim().toLowerCase();
+  if (!email) {
+    setLoginError("Type your email above first, then press Forgot password.");
+    return;
+  }
+  try {
+    await sendPasswordReset(email);
+  } catch (error) {
+    if (error?.code === "auth/network-request-failed") {
+      setLoginError("No connection. Check it and try again.");
+      return;
+    }
+  }
+  setLoginError("If that email has an account, a reset link is on its way.", true);
+}
+
 export async function doLogin() {
   const email = $("login-email").value.trim().toLowerCase();
   const password = $("login-pass").value;
+  if (!email || !password) {
+    setLoginError("Enter your email and password.");
+    return;
+  }
   try {
     setLoginError("");
     const credential = await signInWithEmailAndPassword(auth, email, password);
     const profile = await getUserProfile(credential.user.uid);
     if (loginMode === "admin" && !isAdminProfile(profile)) {
       await signOut(auth);
-      setLoginError("This Firebase account is not an admin.");
+      setLoginError("This account is not an admin.");
       return;
     }
     if (loginMode === "student" && !hasActiveAccess(profile)) {
-      await signOut(auth);
-      // Founding buyers of Your Personal Reset: seat confirmed, the course opens on reset.opensAt.
-      const seat = profile?.reset;
-      // Once it has opened, Your Personal Reset lives at /course/ (same Firebase login).
-      if (seat && ["founding", "standard"].includes(seat.status) && Date.now() >= Date.parse("2027-01-01T00:00:00+05:30")) {
+      // Once it has opened, send Your Personal Reset students to the course, still logged in.
+      if (hasOpenResetSeat(profile)) {
         location.href = "/course/";
         return;
       }
+      await signOut(auth);
+      // Founding buyers of Your Personal Reset: seat confirmed, the course opens on reset.opensAt.
+      const seat = profile?.reset;
       if (seat && ["founding", "standard", "test"].includes(seat.status)) {
         const opens = new Date(seat.opensAt + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
         setLoginError("Your seat for Your Personal Reset is confirmed. The course opens on " + opens + ". Log in here that day; we will email you too.");
@@ -146,6 +176,8 @@ export async function doLogin() {
       showPage("admin");
       loadAdmin(credential.user, profile);
     } else {
+      const resetLink = $("portal-reset-link");
+      if (resetLink) resetLink.style.display = hasOpenResetSeat(profile) ? "" : "none"; // owns both courses
       showPage("portal");
       loadPortal(credential.user, profile);
     }
@@ -159,9 +191,13 @@ function authErrorMessage(error) {
     case "auth/invalid-credential":
     case "auth/wrong-password":
     case "auth/user-not-found":
-      return "Invalid Firebase Auth credentials.";
+      return "That email and password don't match. Try again, or press Forgot password.";
     case "auth/too-many-requests":
       return "Too many attempts. Please wait and try again.";
+    case "auth/invalid-email":
+      return "That email doesn't look right.";
+    case "auth/network-request-failed":
+      return "No connection. Check it and try again.";
     default:
       return error?.message || "Login failed. Please try again.";
   }
@@ -478,6 +514,8 @@ Object.assign(window, {
   downloadLeads,
   editLesson,
   exportData,
+  forgotPassword,
+  handleTestiDrop,
   handleTestiFile,
   logout,
   nextLesson,

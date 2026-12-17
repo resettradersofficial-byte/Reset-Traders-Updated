@@ -1197,9 +1197,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
   $('gate-form').addEventListener('submit', async e => {
     e.preventDefault(); const v = $('email').value.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) { $('err').textContent = 'Enter an email like name@gmail.com.'; return; }
-    $('err').textContent = ''; $('unlock').textContent = 'Unlocking…';
+    if ($('unlock').disabled) return; // a second tap would save and email the result twice
+    $('err').textContent = ''; $('unlock').disabled = true; $('unlock').textContent = 'Unlocking…';
     try { await window.ResetAudit.onEmail(v, { type: TYPES[P.top].name, pct: P.pct, body: P.body, nerve: P.nerve, stage: P.stage, rule: $('rule').textContent, level: P.level, root: TYPES[P.root].name, leads: P.leads.map(k => TYPES[k].name), patterns: P.patterns.slice() }); } catch (_) {}
-    $('locked').classList.remove('sealed'); $('gate').hidden = true; $('next').hidden = false; renderOffer(); filmBar(true); $('unlock').textContent = 'Unlock my profile + film';
+    $('locked').classList.remove('sealed'); $('gate').hidden = true; $('next').hidden = false; renderOffer(); filmBar(true); $('unlock').textContent = 'Unlock my profile + film'; $('unlock').disabled = false;
     saveToHash(true);
   });
   $('retake').addEventListener('click', () => { cur = 0; ans = []; show('note'); window.scrollTo(0, 0); });
@@ -1296,7 +1297,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 })();
 </script>
 <script type="module" src="audit-lead.js?v=20261118t"></script>
-<script type="module" src="/assets/checkout/checkout.js?v=20261120g"></script>
+<script type="module" src="/assets/checkout/checkout.js?v=20261217a"></script>
 
 </body>
 </html>

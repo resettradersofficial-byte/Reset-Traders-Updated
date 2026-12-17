@@ -2,7 +2,7 @@
 // Flow: details -> portal account (Firebase, same login as the student portal) -> Razorpay -> server check.
 // The price comes from the payment Worker; the page only shows it.
 const CFG = window.RT_CHECKOUT || {};
-const FIREBASE = '/firebase.js?v=20261118-video';
+const FIREBASE = '/firebase.js?v=20261217a';
 const PLAN = { in: 'reset_in', intl: 'reset_intl' };
 const fmt = (amount, currency) => currency === 'INR'
   ? '₹' + (amount / 100).toLocaleString('en-IN')
@@ -48,6 +48,7 @@ function css() {
   .rtc-go:disabled { opacity: .6; cursor: progress; }
   .rtc-msg { min-height: 20px; margin: 10px 0 0; font-size: 13.5px; color: #c4bfca; }
   .rtc-msg[data-state=error] { color: #ff8a7a; }
+  .rtc-forgot { padding: 6px 0; border: 0; background: none; color: #9bbcff; font: 600 13.5px Inter, sans-serif; text-decoration: underline; cursor: pointer; }
   .rtc-fine { margin: 12px 0 0; color: #9d97a6; font-size: 12px; line-height: 1.5; }
   .rtc-test { margin: 0 0 12px; padding: 8px 12px; border-radius: 10px; border: 1px dashed #ffb36b; color: #ffb36b; font-size: 12.5px; }
   .rtc-done h2 { color: #7bd88f; }
@@ -66,7 +67,7 @@ function build() {
     <div class="rtc-in" id="rtc-form-view">
       <button type="button" class="rtc-x" data-rtc-close aria-label="Close">×</button>
       ${CFG.test ? '<p class="rtc-test">Test mode: Razorpay test keys, no real money. Admin accounts only.</p>' : ''}
-      <p class="rtc-k">Founding seat · <span id="rtc-left">first 100</span></p>
+      <p class="rtc-k" id="rtc-left">Founding seat · first 100</p>
       <h2 id="rtc-title">Your Personal Reset</h2>
       <p class="rtc-price"><b id="rtc-now">…</b><s id="rtc-was"></s></p>
       <p class="rtc-sub">Pay now, start on ${CFG.opensLabel}. 12 video modules, guided audio, drills for your hijack, Journal Pro and the 1% Strategy.</p>
@@ -78,6 +79,7 @@ function build() {
         <label class="rtc-agree"><input type="checkbox" name="agree" required><span>I agree to the <a href="/legal.html#terms" target="_blank" rel="noopener">Terms</a>. The course opens on ${CFG.opensLabel}; if it doesn't, I get a full refund.</span></label>
         <button class="rtc-go" type="submit" id="rtc-go">Pay securely</button>
         <p class="rtc-msg" id="rtc-msg" role="status"></p>
+        <button class="rtc-forgot" type="button" id="rtc-forgot" hidden>Email me a link to reset that password</button>
         <p class="rtc-fine">Payments by Razorpay: UPI, cards and net banking in India, cards worldwide. Educational content only. Trading involves risk.</p>
       </form>
     </div>
@@ -85,18 +87,29 @@ function build() {
       <button type="button" class="rtc-x" data-rtc-close aria-label="Close">×</button>
       <p class="rtc-k">Payment received</p>
       <h2>Your seat is confirmed.</h2>
-      <p>The course opens on <b>${CFG.opensLabel}</b>. Log in to the student portal with <b id="rtc-done-email"></b> and the password you just created. Razorpay emails you the receipt.</p>
+      <p>The course opens on <b>${CFG.opensLabel}</b>. Log in to the student portal with <b id="rtc-done-email"></b> and your portal password. Your receipt is on its way by email.</p>
       <a class="rtc-go" href="/portal.html">Go to the student portal</a>
     </div>`;
   document.body.appendChild(dlg);
   dlg.addEventListener('click', (e) => { if (e.target === dlg || e.target.closest('[data-rtc-close]')) dlg.close(); });
   dlg.querySelector('#rtc-form').addEventListener('submit', submit);
+  dlg.querySelector('#rtc-forgot').addEventListener('click', forgot);
+}
+
+async function forgot() {
+  const email = dlg.querySelector('#rtc-form').email.value.trim().toLowerCase();
+  if (!email) return say('Add your email first.', 'error');
+  say('Sending…');
+  try { await (await import(FIREBASE)).sendPasswordReset(email); }
+  catch (err) { if (err && err.code === 'auth/network-request-failed') return say(friendly(err), 'error'); }
+  say('If that email has an account, a reset link is on its way. Set a new password, then come back and use it here.');
 }
 
 function say(text, state) {
   const m = dlg.querySelector('#rtc-msg');
   m.textContent = text || '';
   m.dataset.state = state || '';
+  dlg.querySelector('#rtc-forgot').hidden = true;
 }
 
 function paintPrice() {
@@ -105,7 +118,7 @@ function paintPrice() {
   if (!p) { now.textContent = region === 'in' ? '₹4,999' : '$69'; was.textContent = region === 'in' ? '₹24,999' : '$297'; return; }
   now.textContent = fmt(p.amount, p.currency);
   was.textContent = p.tier === 'founding' ? (region === 'in' ? '₹24,999' : '$297') : '';
-  left.textContent = p.tier === 'founding' ? `${info.left} of ${info.total} left` : 'standard price';
+  left.textContent = p.tier === 'founding' ? `Founding seat · ${info.left} of ${info.total} left` : 'Standard price';
 }
 
 export async function openCheckout(opts = {}) {
@@ -137,6 +150,7 @@ function friendly(err) {
   if (code === 'auth/existing-account-password-mismatch' || code === 'auth/invalid-credential' || code === 'auth/wrong-password') return 'This email already has a Reset Traders login (portal or journal). Use that same password.';
   if (code === 'auth/weak-password') return 'Use a password with at least 8 characters.';
   if (code === 'auth/too-many-requests') return 'Too many attempts. Wait a few minutes and try again.';
+  if (code === 'auth/network-request-failed') return 'No connection. Check it and try again.';
   if (code === 'auth/invalid-email') return 'That email doesn’t look right.';
   return (err && err.message) || 'Something went wrong. Please try again.';
 }
@@ -167,22 +181,24 @@ async function submit(e) {
     const order = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(order.error || 'Checkout could not start.');
     say('');
-    let handled = false;
+    let handled = false, failed = '';
     const rzp = new window.Razorpay({
       key: order.keyId,
       amount: order.amount,
       currency: order.currency,
       order_id: order.orderId,
       name: 'Reset Traders',
-      description: 'Your Personal Reset · founding seat',
+      description: 'Your Personal Reset · ' + (order.tier === 'standard' ? 'full course' : 'founding seat'),
       prefill: { name: data.name, email: data.email, contact: data.phone },
       readonly: { email: true },
       theme: { color: '#1f4fd1' },
       handler: (r) => { handled = true; confirmPayment(user, order, r, data.email); },
       // Closing Razorpay (or a missed callback): ask the server whether the order was paid anyway.
-      modal: { ondismiss: () => { if (!handled) checkAfterClose(user, order, data.email, go); } }
+      modal: { ondismiss: () => { if (!handled) checkAfterClose(user, order, data.email, go, failed); } }
     });
-    rzp.on('payment.failed', (r) => { reopen(); go.disabled = false; say((r && r.error && r.error.description) || 'Payment failed. Please try again.', 'error'); });
+    // Razorpay shows its own "try again" screen after a failed payment. Leave it on top (our dialog would
+    // cover it and invite a second order) and repeat the reason only if the buyer closes Razorpay.
+    rzp.on('payment.failed', (r) => { failed = (r && r.error && r.error.description) || 'The payment failed.'; });
     // A modal <dialog> sits above everything, including Razorpay's screen, so step aside while it is open.
     dlg.close();
     rzp.open();
@@ -190,6 +206,7 @@ async function submit(e) {
   } catch (err) {
     go.disabled = false;
     say(friendly(err), 'error');
+    if (err && err.code === 'auth/existing-account-password-mismatch') dlg.querySelector('#rtc-forgot').hidden = false;
     return;
   }
 }
@@ -204,8 +221,13 @@ let watching = 0;
 function watchOrder(user, order, email, rzp, wasHandled) {
   const id = ++watching;
   const started = Date.now();
+  let timer = 0, asking = false;
+  const over = () => id !== watching || wasHandled() || Date.now() - started > 15 * 60 * 1000;
   const tick = async () => {
-    if (id !== watching || wasHandled() || Date.now() - started > 15 * 60 * 1000) return;
+    clearTimeout(timer);
+    if (over()) { document.removeEventListener('visibilitychange', onBack); return; }
+    if (asking) return;
+    asking = true;
     try {
       const token = await user.getIdToken();
       if (await orderPaid(token, order.orderId, '')) {
@@ -215,18 +237,20 @@ function watchOrder(user, order, email, rzp, wasHandled) {
         return;
       }
     } catch (_) {}
-    setTimeout(tick, document.hidden ? 6000 : 4000);
+    asking = false;
+    timer = setTimeout(tick, document.hidden ? 6000 : 4000);
   };
-  setTimeout(tick, 5000);
-  // Coming back to this tab (after a bank or UPI app): check straight away.
-  const onBack = () => { if (!document.hidden && id === watching) tick(); };
-  document.addEventListener('visibilitychange', onBack, { once: true });
+  // Coming back to this tab (after a bank or UPI app): check straight away, every time.
+  const onBack = () => { if (!document.hidden) tick(); };
+  document.addEventListener('visibilitychange', onBack);
+  timer = setTimeout(tick, 5000);
 }
 
 function showDone(email) {
   watching++;
   reopen();
   dlg.querySelector('#rtc-done-email').textContent = email;
+  dlg.querySelector('#rtc-go').disabled = false;
   dlg.querySelector('#rtc-form-view').hidden = true;
   dlg.querySelector('#rtc-done-view').hidden = false;
   try { localStorage.setItem('rt-reserved-reset', '1'); } catch (_) {}
@@ -267,7 +291,7 @@ async function confirmPayment(user, order, r, email) {
   else say('We received your payment and are still confirming it. You’ll get an email shortly; you don’t need to pay again.', 'error');
 }
 
-async function checkAfterClose(user, order, email, go) {
+async function checkAfterClose(user, order, email, go, failed) {
   reopen();
   say('Checking your payment…');
   try {
@@ -278,7 +302,8 @@ async function checkAfterClose(user, order, email, go) {
     }
   } catch (_) {}
   go.disabled = false;
-  say('Payment window closed. If you completed the payment, you’ll get an email shortly; otherwise you can try again.');
+  if (failed) say(failed + ' No seat was booked. You can try again.', 'error');
+  else say('Payment window closed. If you completed the payment, you’ll get an email shortly; otherwise you can try again.');
 }
 
 // Buttons: <button data-checkout> (optional data-region="in|intl").

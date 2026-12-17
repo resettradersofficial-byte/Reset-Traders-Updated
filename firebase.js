@@ -200,14 +200,22 @@ export async function ensureBuyerAccount({ name, email, password }) {
   return credential.user;
 }
 
+// One id per browser, shared by its tabs (the Firebase login is shared by them too). A per-tab id
+// made a second tab look like another device, which signed the student out of both.
+let sessionIdFallback = "";
 export function getOrCreateSessionId() {
   const key = "rt_active_session_id";
-  let id = sessionStorage.getItem(key);
-  if (!id) {
-    id = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-    sessionStorage.setItem(key, id);
+  const fresh = () => crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  try {
+    let id = localStorage.getItem(key);
+    if (!id) {
+      id = fresh();
+      localStorage.setItem(key, id);
+    }
+    return id;
+  } catch (_) {
+    return (sessionIdFallback ||= fresh()); // storage blocked: keep one id for this page
   }
-  return id;
 }
 
 export async function registerActiveSession(user) {
@@ -242,6 +250,10 @@ export async function clearActiveSession(user) {
   } catch (_) {
     // Session cleanup is best effort; auth sign-out is the important action.
   }
+}
+
+export async function sendPasswordReset(email) {
+  await sendPasswordResetEmail(auth, cleanEmail(email));
 }
 
 export async function sendCurrentUserPasswordReset() {

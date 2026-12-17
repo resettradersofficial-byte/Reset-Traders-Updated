@@ -18,8 +18,8 @@ import {
   storage,
   storageRef,
   where
-} from "./firebase.js?v=20261118-video";
-import { privateVideoKey, privateVideoUrl } from "./video.js?v=20261118-video";
+} from "./firebase.js?v=20261217a";
+import { privateVideoKey, privateVideoUrl } from "./video.js?v=20261217a";
 
 let currentUser = null;
 let currentProfile = null;
@@ -27,6 +27,8 @@ let lessons = [];
 let currentLessonIndex = 0;
 let unsubscribeLessons = null;
 let unsubscribeDoubts = null;
+let completedLessons = new Set(); // lesson ids this student has finished
+let videoRequest = 0;
 
 function $(id) {
   return document.getElementById(id);
@@ -48,6 +50,9 @@ export function unloadPortal() {
   unsubscribeLessons = null;
   unsubscribeDoubts = null;
   lessons = [];
+  completedLessons = new Set();
+  currentLessonIndex = 0;
+  videoRequest++;
   currentUser = null;
   currentProfile = null;
 }
@@ -88,6 +93,7 @@ export function loadPortal(user, profile) {
     return;
   }
 
+  refreshProgress().catch(() => {}); // saved progress from earlier visits
   const lessonQuery = query(collection(db, paths.lessons), orderBy("order", "asc"));
   unsubscribeLessons = onSnapshot(lessonQuery, (snapshot) => {
     lessons = snapshot.docs
@@ -122,17 +128,13 @@ function renderPortalError(message) {
 
 function renderLessonLists() {
   const total = lessons.length;
-  const done = 0;
-  $("progress-done").textContent = String(done);
-  $("progress-total").textContent = String(total);
-  $("progress-pct-label").textContent = total ? "Select a lesson to begin" : "No lessons published yet";
-  $("progress-fill").style.width = "0%";
+  renderProgress();
 
   const listHtml = lessons.map((lesson, index) => `
     <div class="lesson-item ${index === currentLessonIndex ? "active" : ""}" onclick="window.__rtSelectLesson(${index})">
       <div class="lesson-num">${String(index + 1).padStart(2, "0")}</div>
       <div>
-        <div class="lesson-name">${safeText(lesson.title)}</div>
+        <div class="lesson-name">${safeText(lesson.title)}${completedLessons.has(String(lesson.id)) ? " ✓" : ""}</div>
         <div class="lesson-dur">${safeText(lesson.module || "Course")} · ${safeText(lesson.duration || "")}</div>
       </div>
     </div>`).join("");
@@ -154,13 +156,16 @@ async function selectLessonByIndex(index) {
   $("lesson-notes").style.display = "block";
   $("lesson-nav").style.display = "flex";
   $("notes-text").textContent = lesson.notes || "No notes for this lesson.";
+  $("mob-lesson-drawer")?.classList.remove("open");
+  $("mob-bar-arrow")?.classList.remove("open");
 
-  await renderVideo(lesson);
   renderLessonLists();
   renderDoubts(lesson.id);
+  await renderVideo(lesson);
 }
 
 async function renderVideo(lesson) {
+  const request = ++videoRequest; // a slower, older request must not replace the lesson now open
   const wrap = $("video-wrap");
   const watermark = safeText(currentUser?.email || "RESET TRADERS");
   const source = lesson.storagePath || lesson.videoRef || lesson.videoUrl || "";
@@ -182,6 +187,7 @@ async function renderVideo(lesson) {
     } else if (source.startsWith("gs://") || source.startsWith("course-videos/")) {
       url = await getDownloadURL(storageRef(storage, source));
     }
+    if (request !== videoRequest) return;
 
     if (/youtu\.?be|youtube-nocookie\.com/.test(url)) {
       const id = extractYouTubeId(url);
@@ -206,6 +212,7 @@ async function renderVideo(lesson) {
       video.addEventListener("ended", () => markLessonComplete(lesson.id));
     }
   } catch (error) {
+    if (request !== videoRequest) return;
     wrap.innerHTML = `
       <div class="video-placeholder">
         <div class="vs">Secure video unavailable</div>
@@ -230,15 +237,24 @@ async function markLessonComplete(lessonId) {
 }
 
 async function refreshProgress() {
-  if (!currentUser) return;
-  const snapshot = await getDocs(collection(db, paths.users, currentUser.uid, "progress"));
-  const done = snapshot.docs.filter((item) => item.data().completed === true).length;
+  const user = currentUser;
+  if (!user) return;
+  const snapshot = await getDocs(collection(db, paths.users, user.uid, "progress"));
+  if (currentUser !== user) return;
+  completedLessons = new Set(snapshot.docs.filter((item) => item.data().completed === true).map((item) => item.id));
+  if (lessons.length) renderLessonLists();
+}
+
+function renderProgress() {
+  const done = lessons.filter((lesson) => completedLessons.has(String(lesson.id))).length;
   const total = lessons.length;
   const pct = total ? Math.round((done / total) * 100) : 0;
   $("progress-done").textContent = String(done);
   $("progress-total").textContent = String(total);
   $("progress-fill").style.width = `${pct}%`;
   $("progress-pct-label").textContent = pct ? `${pct}% complete` : "Start watching to track your progress";
+  const badge = $("meta-complete-badge");
+  if (badge) badge.style.display = completedLessons.has(String(lessons[currentLessonIndex]?.id)) ? "" : "none";
 }
 
 function renderDoubts(lessonId) {
@@ -262,6 +278,8 @@ function renderDoubts(lessonId) {
         <div class="doubt-text">${safeText(item.text)}</div>
         ${item.reply ? `<div class="doubt-reply"><strong>Mentor reply:</strong> ${safeText(item.reply)}</div>` : ""}
       </div>`).join("") : `<div style="font-size:12px;color:#555;">No doubts yet for this lesson.</div>`;
+  }, () => {
+    list.innerHTML = `<div style="font-size:12px;color:#555;">Your doubts couldn't load. Reload the page to try again.</div>`;
   });
 }
 
@@ -270,16 +288,20 @@ export async function submitDoubt() {
   const lesson = lessons[currentLessonIndex];
   const text = input?.value.trim();
   if (!text || !currentUser || !lesson) return;
-  await addDoc(collection(db, paths.doubts), {
-    uid: currentUser.uid,
-    studentEmail: currentUser.email,
-    studentName: currentProfile?.name || currentUser.displayName || "",
-    lessonId: String(lesson.id),
-    lessonTitle: lesson.title || "",
-    text,
-    createdAt: serverTimestamp()
-  });
-  input.value = "";
+  try {
+    await addDoc(collection(db, paths.doubts), {
+      uid: currentUser.uid,
+      studentEmail: currentUser.email,
+      studentName: currentProfile?.name || currentUser.displayName || "",
+      lessonId: String(lesson.id),
+      lessonTitle: lesson.title || "",
+      text,
+      createdAt: serverTimestamp()
+    });
+    input.value = "";
+  } catch (_) {
+    alert("Your doubt wasn't sent. Check your connection and try again.");
+  }
 }
 
 export function nextLesson() {

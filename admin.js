@@ -19,8 +19,8 @@ import {
   setDoc,
   updateDoc,
   where
-} from "./firebase.js?v=20261118-video";
-import { privateVideoKey, privateVideoUrl } from "./video.js?v=20261118-video";
+} from "./firebase.js?v=20261217a";
+import { privateVideoKey, privateVideoUrl } from "./video.js?v=20261217a";
 
 let adminUser = null;
 let adminProfile = null;
@@ -83,6 +83,13 @@ export function loadAdmin(user, profile) {
     renderAdminDoubts();
   }));
 
+  // Show the saved links, so "Save Links" doesn't replace them with empty boxes.
+  unsubscribeFns.push(onSnapshot(doc(db, paths.site, "public"), (snapshot) => {
+    const saved = snapshot.exists() ? snapshot.data() : {};
+    Object.entries({ "yt-url": "youtubeUrl", "intro-video-id": "introVideoUrl", "omkar-photo-url": "omkarPhotoUrl", "ig-url": "instagramUrl", "tg-url": "telegramUrl", "wa-num": "whatsappNumber" })
+      .forEach(([id, key]) => { if ($(id) && document.activeElement !== $(id)) $(id).value = saved[key] || ""; });
+  }, () => {}));
+
   watchLeads();
 }
 
@@ -143,7 +150,7 @@ export async function editLesson(id) {
     if (title === null) return;
     const module = prompt("Module:", lesson.module || "");
     if (module === null) return;
-    const video = prompt("GitHub Release MP4, YouTube, Firebase Storage path, or secure video URL:", lesson.storagePath || lesson.videoUrl || "");
+    const video = prompt("Video (r2:file-name.mp4 or a YouTube link):", lesson.storagePath || lesson.videoUrl || "");
     if (video === null) return;
     const duration = prompt("Duration / time label:", lesson.duration || "");
     if (duration === null) return;
@@ -161,7 +168,7 @@ export async function editLesson(id) {
       duration: duration.trim(),
       notes: notes.trim(),
       order: Number.isFinite(order) ? order : lesson.order || lessons.indexOf(lesson) + 1,
-      active: !/^no|false|0$/i.test(activeRaw.trim()),
+      active: !/^(no|n|false|0)$/i.test(activeRaw.trim()),
       updatedAt: serverTimestamp()
     });
   } catch (error) {
@@ -451,6 +458,13 @@ export async function exportData() {
 export function toggleTestiMedia(type) {
   const area = $("t-media-area");
   if (area) area.style.display = type === "text" ? "none" : "block";
+}
+
+export function handleTestiDrop(event) {
+  event.preventDefault();
+  const zone = $("t-drop-zone");
+  if (zone) { zone.style.borderColor = "#333"; zone.style.background = "var(--black3)"; }
+  handleTestiFile(event.dataTransfer?.files?.[0]);
 }
 
 export function handleTestiFile(file) {

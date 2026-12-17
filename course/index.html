@@ -16,6 +16,11 @@
 <body>
 <a class="skip" href="#lesson">Skip to the lesson</a>
 
+<!-- While the login is checked -->
+<section class="gate" id="gate-loading">
+  <p class="gate-sub" role="status">Loading your course…</p>
+</section>
+
 <!-- Signed out -->
 <section class="gate" id="gate-login" hidden>
   <form class="gate-card" id="login-form" novalidate>
@@ -55,7 +60,7 @@
     <a class="brand" href="/" aria-label="Reset Traders home"><img src="/audit/img/mark.webp" alt="" width="160" height="182"><span>Your Personal Reset</span></a>
     <div class="top-progress" aria-label="Course progress"><div class="bar"><i id="progress-bar"></i></div><span id="progress-label">0 of 0 proofs</span></div>
     <button class="chip" type="button" id="workbook-btn" title="Download the printable workbook (PDF)">Workbook ↓</button>
-    <button class="chip" type="button" id="hijack-btn" title="Your hijack (for the drill videos)">Hijack: not set</button>
+    <button class="chip" type="button" id="hijack-btn" title="Your hijack (it picks your drills)">Hijack: not set</button>
     <span class="admin-badge" id="admin-badge" hidden>Admin preview</span>
     <button class="chip" type="button" id="import-btn" hidden title="Upload reset-lessons.json from the private course-production folder">Import lessons</button>
     <input type="file" id="import-file" accept="application/json,.json" hidden>
@@ -70,13 +75,13 @@
 <dialog class="dlg" id="hijack-dlg" aria-labelledby="hijack-title">
   <form method="dialog">
     <h2 id="hijack-title">Which hijack came out strongest?</h2>
-    <p>From your Reset Audit or the Tilt Profile in the Pre-course. It picks the drill video you see at the end of each module. You can change it any time.</p>
+    <p>From your Reset Audit or the Tilt Profile in the Pre-course. It picks the drill you see at the end of each module. You can change it any time.</p>
     <div class="hijack-grid" id="hijack-grid"></div>
     <button class="link" value="cancel">Not sure yet, decide later</button>
   </form>
 </dialog>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="/course/course.js?v=20261217"></script>
+<script type="module" src="/course/course.js?v=20261217a"></script>
 </body>
 </html>
