@@ -27,7 +27,7 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     try {
       if (url.pathname === "/sign" && request.method === "POST") return await sign(request, env, cors);
-      if (url.pathname.startsWith("/v/") && (request.method === "GET" || request.method === "HEAD")) return await stream(request, env, url);
+      if (url.pathname.startsWith("/v/") && (request.method === "GET" || request.method === "HEAD")) return await stream(request, env, url, cors);
       return json({ error: "Not found" }, 404, cors);
     } catch (error) {
       return json({ error: "Server error" }, 500, cors);
@@ -70,9 +70,9 @@ async function sign(request, env, cors) {
   return json({ url: link.toString(), expires: exp }, 200, cors);
 }
 
-function cleanKey(value) {
+export function cleanKey(value) {
   const key = String(value || "").trim();
-  return /^[A-Za-z0-9][A-Za-z0-9._-]{0,150}\.(mp4|mp3|m4a|pdf)$/.test(key) ? key : "";
+  return /^[A-Za-z0-9][A-Za-z0-9._-]{0,150}\.(mp4|mp3|m4a|pdf|vtt)$/.test(key) ? key : "";
 }
 
 export async function hasAccess(uid, idToken, key = "", now = Date.now()) {
@@ -95,7 +95,7 @@ export async function hasAccess(uid, idToken, key = "", now = Date.now()) {
 }
 
 // ---------- streaming ----------
-async function stream(request, env, url) {
+async function stream(request, env, url, cors) {
   const key = cleanKey(decodeURIComponent(url.pathname.slice(3)));
   const exp = Number(url.searchParams.get("exp"));
   const uid = url.searchParams.get("uid") || "";
@@ -108,8 +108,10 @@ async function stream(request, env, url) {
   const object = await env.VIDEOS.get(key, range ? { range } : {});
   if (!object) return new Response("Not found", { status: 404 });
 
+  const captions = key.endsWith(".vtt"); // the course page reads these as text, so only they need CORS
   const headers = new Headers({
-    "Content-Type": object.httpMetadata?.contentType || (key.endsWith(".pdf") ? "application/pdf" : key.endsWith(".mp3") ? "audio/mpeg" : key.endsWith(".m4a") ? "audio/mp4" : "video/mp4"),
+    ...(captions ? cors : {}),
+    "Content-Type": captions ? "text/vtt; charset=utf-8" : object.httpMetadata?.contentType || (key.endsWith(".pdf") ? "application/pdf" : key.endsWith(".mp3") ? "audio/mpeg" : key.endsWith(".m4a") ? "audio/mp4" : "video/mp4"),
     "Accept-Ranges": "bytes",
     "Cache-Control": "private, max-age=3600",
     // Course files (the workbook PDF) download with a friendly name; media plays in the page.

@@ -271,10 +271,25 @@ async function loadVideo(key) {
     const url = await privateVideoUrl(key);
     if ($("video") !== box) return;
     box.innerHTML = `<video controls playsinline preload="metadata" controlsList="nodownload" oncontextmenu="return false" src="${safeText(url)}"></video><div class="wm">${safeText(S.user?.email || "")}</div>`;
+    loadCaptions(key, box.querySelector("video"));
   } catch (err) {
     const missing = /not found/i.test(err.message);
     box.innerHTML = `<div class="video-empty"><div><b>${missing ? "The video for this lesson is on its way" : "The video couldn't load"}</b>${missing ? "The written lesson below is complete. Start there; the video will appear here when it's ready." : safeText(err.message)}</div></div>`;
   }
+}
+
+// Captions sit next to the video under the same name (reset-1.1.mp4 -> reset-1.1.vtt) and follow the
+// same access rules. A lesson without a caption file simply plays without them.
+async function loadCaptions(key, video) {
+  try {
+    const res = await fetch(await privateVideoUrl(key.replace(/\.mp4$/i, ".vtt")));
+    if (!res.ok || !video.isConnected) return;
+    const track = document.createElement("track");
+    track.kind = "captions"; track.label = "English"; track.srclang = "en"; track.default = true;
+    track.src = URL.createObjectURL(new Blob([await res.text()], { type: "text/vtt" }));
+    track.addEventListener("load", () => URL.revokeObjectURL(track.src), { once: true });
+    video.append(track);
+  } catch (_) { /* no captions for this video */ }
 }
 
 async function loadAudio(key) {
