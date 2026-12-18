@@ -8,9 +8,15 @@
 //   - Admin-only test mode with Razorpay test keys, so a full purchase can be tested without real money.
 //   - GET /founding returns seats left and prices for the website.
 //   - CORS only for the website's own origins.
+//   - From WELCOME_AT, a timer emails every seat holder once that the course is open (scheduled, below).
+
+import { buildWelcome } from "./welcome-email.js";
 
 const FOUNDING_SEATS = 100;
 const OPENS_AT = "2027-01-01";
+const WELCOME_AT = "2027-01-01T09:00:00+05:30"; // nothing is sent before this moment
+const WELCOME_PER_RUN = 12; // 3 requests per buyer; a free Worker may make 50 per run
+const WELCOME_TRIES = 5;
 
 const PLANS = {
   reset_in: { product: "reset", name: "Your Personal Reset", currency: "INR", founding: 499900, standard: 2499900 },
@@ -39,6 +45,10 @@ const TEST_ENV = [
 let cachedGoogleToken = null;
 
 export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(sendWelcomes(env, event.scheduledTime || Date.now()).catch((error) => console.error("welcome run failed", String(error && error.message || error))));
+  },
+
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
       return new Response(null, { headers: corsHeaders(env, request) });
@@ -574,6 +584,61 @@ async function issueInvoice(env, token, { payment, storedOrder, test, paidAt }) 
   });
 }
 
+// ---------- opening-day welcome email ----------
+
+// Emails every founding or standard seat once, from WELCOME_AT on. Later buyers get it within the hour.
+// welcomeEmails/{uid} remembers who has it. A failed send is tried again on the next runs.
+export async function sendWelcomes(env, now = Date.now()) {
+  if (now < Date.parse(WELCOME_AT)) return { skipped: "not open yet" };
+  assertEnv(env, [...FIREBASE_ENV, "INTERNAL_TOKEN"]);
+  if (!env.MAILER) throw new Error("MAILER is not connected.");
+  const token = await googleAccessToken(env);
+  const buyers = await firestoreQuery(env, token, {
+    from: [{ collectionId: "users" }],
+    where: { fieldFilter: { field: { fieldPath: "reset.status" }, op: "IN", value: { arrayValue: { values: [{ stringValue: "founding" }, { stringValue: "standard" }] } } } },
+    select: { fields: [{ fieldPath: "email" }, { fieldPath: "name" }, { fieldPath: "reset.status" }] }
+  });
+  const log = new Map((await firestoreQuery(env, token, { from: [{ collectionId: "welcomeEmails" }] })).map((d) => [d.id, d]));
+
+  const due = buyers.filter((b) => {
+    const mark = log.get(b.id);
+    if (!normalizeEmail(b.email)) return false;
+    if (!mark) return true;
+    if (mark.status === "sent" || Number(mark.tries || 0) >= WELCOME_TRIES) return false;
+    // "sending" means a run is busy with it, unless that run stopped halfway long ago.
+    return mark.status === "failed" || now - Date.parse(mark.updatedAt) > 30 * 60 * 1000;
+  });
+
+  let sent = 0, failed = 0;
+  for (const buyer of due.slice(0, WELCOME_PER_RUN)) {
+    const email = normalizeEmail(buyer.email);
+    const tries = Number(log.get(buyer.id)?.tries || 0) + 1;
+    const at = new Date(now).toISOString();
+    try {
+      const mark = { email, status: "sending", tries, updatedAt: at };
+      if (tries === 1) {
+        if (!(await firestoreCreate(env, token, "welcomeEmails", buyer.id, mark))) continue; // another run has it
+      } else {
+        await firestorePatch(env, token, `welcomeEmails/${buyer.id}`, mark);
+      }
+      const mail = buildWelcome({ name: buyer.name });
+      const ok = await env.MAILER.fetch("https://audit-lead.internal/internal/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-internal-token": env.INTERNAL_TOKEN },
+        body: JSON.stringify({ to: email, subject: mail.subject, html: mail.html, tags: ["welcome"] })
+      }).then((res) => res.ok, () => false);
+      await firestorePatch(env, token, `welcomeEmails/${buyer.id}`, { status: ok ? "sent" : "failed", updatedAt: at });
+      if (ok) sent += 1; else failed += 1;
+    } catch (error) {
+      failed += 1; // one buyer's problem never stops the others
+      console.error("welcome failed", buyer.id, String(error && error.message || error));
+    }
+  }
+  const result = { seats: buyers.length, sent, failed, waiting: Math.max(0, due.length - sent - failed) };
+  if (due.length) console.log("welcome run", JSON.stringify(result));
+  return result;
+}
+
 // ---------- Firebase auth ----------
 
 async function verifyFirebaseBearer(request, env) {
@@ -763,6 +828,18 @@ async function firestorePatch(env, token, path, data) {
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) throw httpError(response.status, payload.error?.message || "Firestore write failed.");
   return payload;
+}
+
+// Run a query and return the documents with their ids.
+async function firestoreQuery(env, token, structuredQuery) {
+  const response = await fetch(`https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents:runQuery`, {
+    method: "POST",
+    headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ structuredQuery })
+  });
+  const payload = await response.json().catch(() => ([]));
+  if (!response.ok) throw httpError(response.status, payload[0]?.error?.message || payload.error?.message || "Firestore query failed.");
+  return payload.filter((row) => row.document).map((row) => ({ ...fromFirestoreFields(row.document.fields || {}), id: row.document.name.split("/").pop() }));
 }
 
 // Atomic counter: field += by (creates the document if needed).

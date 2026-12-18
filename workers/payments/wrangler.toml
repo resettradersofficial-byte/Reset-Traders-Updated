@@ -16,3 +16,8 @@ keep_vars = true
 [[services]]
 binding = "MAILER"
 service = "audit-lead"
+
+# Opening-day welcome email (UTC). Every 15 minutes on the morning of 1 January, then once an hour for later buyers.
+# The code sends nothing before 1 January 2027, 9:00 am India time.
+[triggers]
+crons = ["*/15 3-12 1 1 *", "5 * * * *"]
