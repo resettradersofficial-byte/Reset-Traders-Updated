@@ -64,6 +64,14 @@ img { max-width: 100%; height: auto; }
 .main { min-width: 0; padding: 26px clamp(16px, 4vw, 48px) 120px; max-width: 920px; outline: none; }
 .crumb { margin: 0 0 6px; color: var(--a); font: 700 12px var(--display); letter-spacing: .14em; text-transform: uppercase; }
 .lesson-title { margin: 0 0 18px; font: 800 clamp(26px, 3.4vw, 36px)/1.15 var(--display); letter-spacing: -.02em; }
+.lang { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 14px; }
+.lang-set { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); }
+.lang-set button { min-height: 44px; padding: 8px 20px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: 600 14px var(--body); cursor: pointer; }
+.lang-set button:hover { color: var(--text); }
+.lang-set button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+.lang-set button:focus-visible { outline: 2px solid var(--cta); outline-offset: 2px; }
+.lang-note { margin: 0; color: var(--muted); font-size: 14px; }
+.lang-note:empty { display: none; }
 .video { position: relative; aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden; background: #000; border: 1px solid var(--line); margin: 0 0 26px; }
 .video video { position: absolute; inset: 0; width: 100%; height: 100%; background: #000; }
 .video .wm { position: absolute; right: 12px; bottom: 54px; color: rgba(255, 255, 255, .22); font-size: 12px; pointer-events: none; }

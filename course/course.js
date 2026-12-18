@@ -14,6 +14,9 @@ import { writeBatch } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-
 
 const OPENS_MS = Date.parse("2027-01-01T00:00:00+05:30"); // same moment as firestore.rules and the video Worker
 const OPENS_LABEL = "1 January 2027";
+// Hinglish videos sit next to the English ones (reset-1.1.mp4 -> reset-1.1-hi.mp4). While this is false only
+// admins see the language switch; set it to true once every Hinglish file is uploaded and approved.
+const HINGLISH_LIVE = false;
 const HIJACKS = {
   Rusher: "Gets in early. Can't stand waiting.",
   Performer: "Needs to look good. Hides the red days.",
@@ -22,7 +25,7 @@ const HIJACKS = {
 };
 
 const $ = (id) => document.getElementById(id);
-const S = { user: null, profile: null, admin: false, modules: [], lessons: [], proofs: new Set(), hijack: "", current: "", unsubs: [] };
+const S = { user: null, profile: null, admin: false, modules: [], lessons: [], proofs: new Set(), hijack: "", current: "", unsubs: [], video: "", spots: {} };
 
 // ---------- small helpers ----------
 function toast(text) {
@@ -262,7 +265,7 @@ async function openLesson(id, scroll = true) {
     body = `<p class="locked-note">Pick your hijack and you'll see the drill made for it. Not sure? Take the Tilt Profile in the Pre-course, or use your Reset Audit result.</p>
       <p><button class="btn" type="button" data-pick-hijack>Pick my hijack</button></p>`;
   } else {
-    body = `${lesson.video ? `<div class="video" id="video"><div class="video-empty"><div><b>Loading the video…</b></div></div></div>` : ""}
+    body = `${lesson.video ? `${langSwitch()}<div class="video" id="video"><div class="video-empty"><div><b>Loading the video…</b></div></div></div>` : ""}
       ${lesson.audio ? `<div class="audio" id="audio"><p class="audio-k">Guided practice · press play and follow along</p><p class="audio-msg">Loading the audio…</p></div>` : ""}
       ${firstOfModule && mod.problem ? `<div class="problem"><b>The trader problem this module fixes</b>${cleanHtml(mod.problem)}</div>` : ""}
       ${firstOfModule && mod.intro ? `<div class="content">${cleanHtml(mod.intro)}</div>` : ""}
@@ -277,7 +280,8 @@ async function openLesson(id, scroll = true) {
     <div class="pager"></div>`;
   renderPager();
   if (lesson && item.type !== "drill-slot") { attachProofs(lesson); initTools(lesson); }
-  if (lesson?.video) loadVideo(lesson.video);
+  S.video = lesson?.video || "";
+  if (S.video) loadVideo(S.video);
   if (lesson?.audio) loadAudio(lesson.audio);
   renderSide();
   if (scroll) { window.scrollTo({ top: 0, behavior: "instant" in window ? "instant" : "auto" }); $("lesson").focus({ preventScroll: true }); }
@@ -285,16 +289,50 @@ async function openLesson(id, scroll = true) {
 $("lesson").addEventListener("click", (e) => {
   const go = e.target.closest("[data-go]"); if (go) return openLesson(go.dataset.go);
   if (e.target.closest("[data-pick-hijack]")) $("hijack-dlg").showModal();
+  const lang = e.target.closest("[data-lang]"); if (lang) setLang(lang.dataset.lang);
 });
 
-async function loadVideo(key) {
+// ---------- video language (English | Hinglish) ----------
+const hasHinglish = () => HINGLISH_LIVE || S.admin;
+const videoLang = () => (hasHinglish() && store("rt_reset_lang") === "hi" ? "hi" : "en");
+function langSwitch() {
+  if (!hasHinglish()) return "";
+  const now = videoLang();
+  return `<div class="lang"><div class="lang-set" role="group" aria-label="Video language">${[["en", "English"], ["hi", "Hinglish"]]
+    .map(([id, label]) => `<button type="button" data-lang="${id}" aria-pressed="${id === now}">${label}</button>`).join("")}</div><p class="lang-note" id="lang-note" role="status"></p></div>`;
+}
+function setLang(lang) {
+  if (lang === videoLang() || !S.video) return;
+  const playing = $("video")?.querySelector("video");
+  if (playing) S.spots[playing.dataset.key] = playing.currentTime; // come back to the same place later
+  store("rt_reset_lang", lang);
+  document.querySelectorAll("#lesson [data-lang]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
+  $("video").innerHTML = `<div class="video-empty"><div><b>Loading the video…</b></div></div>`;
+  loadVideo(S.video);
+}
+
+async function loadVideo(english) {
   const box = $("video"); if (!box) return;
+  const lang = videoLang(), note = $("lang-note");
+  const stale = () => $("video") !== box || videoLang() !== lang; // another lesson or language was chosen meanwhile
+  let key = lang === "hi" ? english.replace(/\.mp4$/i, "-hi.mp4") : english;
+  if (note) note.textContent = "";
   try {
-    const url = await privateVideoUrl(key);
-    if ($("video") !== box) return;
+    let url;
+    try { url = await privateVideoUrl(key); }
+    catch (err) {
+      if (lang !== "hi" || !/not found/i.test(err.message)) throw err;
+      url = await privateVideoUrl(key = english);
+      if (note && !stale()) note.textContent = "This one isn't in Hinglish yet, so it plays in English.";
+    }
+    if (stale()) return;
     box.innerHTML = `<video controls playsinline preload="metadata" controlsList="nodownload" oncontextmenu="return false" src="${safeText(url)}"></video><div class="wm">${safeText(S.user?.email || "")}</div>`;
-    loadCaptions(key, box.querySelector("video"));
+    const video = box.querySelector("video"), spot = S.spots[key];
+    video.dataset.key = key;
+    if (spot > 1) video.addEventListener("loadedmetadata", () => { video.currentTime = spot; }, { once: true });
+    loadCaptions(key, video);
   } catch (err) {
+    if (stale()) return;
     const missing = /not found/i.test(err.message);
     box.innerHTML = `<div class="video-empty"><div><b>${missing ? "The video for this lesson is on its way" : "The video couldn't load"}</b>${missing ? "The written lesson below is complete. Start there; the video will appear here when it's ready." : safeText(err.message)}</div></div>`;
   }
@@ -307,7 +345,8 @@ async function loadCaptions(key, video) {
     const res = await fetch(await privateVideoUrl(key.replace(/\.mp4$/i, ".vtt")));
     if (!res.ok || !video.isConnected) return;
     const track = document.createElement("track");
-    track.kind = "captions"; track.label = "English"; track.srclang = "en"; track.default = true;
+    const hi = /-hi\.mp4$/i.test(key);
+    track.kind = "captions"; track.label = hi ? "Hinglish" : "English"; track.srclang = hi ? "hi-Latn" : "en"; track.default = true;
     track.src = URL.createObjectURL(new Blob([await res.text()], { type: "text/vtt" }));
     track.addEventListener("load", () => URL.revokeObjectURL(track.src), { once: true });
     video.append(track);
