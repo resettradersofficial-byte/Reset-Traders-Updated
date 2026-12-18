@@ -66,6 +66,7 @@
 </script>
 <link rel="stylesheet" href="assets/v2/tokens.css">
 <link rel="stylesheet" href="assets/v2/hero.css">
+<link rel="stylesheet" href="assets/v2/seats.css?v=20261218">
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
 </script>
@@ -75,6 +76,7 @@
 <script type="module" src="assets/v2/voices.js"></script>
 <script src="assets/checkout/config.js?v=20261120jan"></script>
 <script type="module" src="assets/checkout/checkout.js?v=20261217a"></script>
+<script type="module" src="assets/v2/seats.js?v=20261218"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -336,7 +338,7 @@
         <li class="step step-hot">
           <span class="step-n" aria-hidden="true">2</span>
           <h3>Your Personal Reset</h3>
-          <p class="step-price"><span class="only-in">₹4,999</span><span class="only-intl">$69</span> <small>founding price</small></p>
+          <p class="step-price" data-founding-price><span class="only-in">₹4,999</span><span class="only-intl">$69</span> <small data-founding-only>founding price</small></p>
           <p>The video course built on your audit result, with drills made to counter your hijack.</p>
           <a class="link" href="#reset">See what's inside <span aria-hidden="true">→</span></a>
         </li>
@@ -368,17 +370,42 @@
         </ul>
       </div>
       <div class="price-card">
-        <span class="badge badge-hot">Founding 100</span>
-        <p class="price"><span class="only-in">₹4,999</span><span class="only-intl">$69</span></p>
-        <p class="price-std">then <span class="only-in">₹24,999</span><span class="only-intl">$297</span> standard</p>
+        <span class="badge badge-hot" data-founding-label="Founding seats sold out">Founding 100</span>
+        <p class="price" data-founding-price><span class="only-in">₹4,999</span><span class="only-intl">$69</span></p>
+        <p class="price-std" data-founding-only>then <span class="only-in">₹24,999</span><span class="only-intl">$297</span> standard</p>
         <p class="price-pay"><span class="only-in">Pay in ₹ with UPI, cards or net banking</span><span class="only-intl">Priced in USD</span></p>
-        <button type="button" class="btn btn-block" data-checkout hidden>Buy your founding seat <span class="arr" aria-hidden="true">→</span></button>
+        <!-- Live count from the payment Worker (seats.js). Stays hidden until a real number arrives. -->
+        <div class="seat-left" id="seat-left" hidden><p><b></b> <span class="seat-left-of"></span></p><div class="seat-ticks" aria-hidden="true"></div></div>
+        <button type="button" class="btn btn-block" data-checkout hidden><span data-founding-label="Buy the course">Buy your founding seat</span> <span class="arr" aria-hidden="true">→</span></button>
         <p class="fine" data-checkout-show hidden>Pay now, start on 1 January. Full refund if it doesn't open by then. <a href="audit/?ref=site-reset">Take the free audit first</a>.</p>
         <a class="btn btn-block" href="audit/?ref=site-reset" data-checkout-hide>Start with the audit <span class="arr" aria-hidden="true">→</span></a>
         <p class="fine" data-checkout-hide>Founding seats go to the audit list first. Checkout opens soon.</p>
         <button type="button" class="link region-switch" data-region-toggle><span class="only-in">Show prices in $</span><span class="only-intl">Show prices in ₹</span></button>
         <aside class="leo-inline leo-on-paper" data-leo aria-label="A note from Leo"><p>I wish this had existed in my first year.</p><span class="sig">Leo</span></aside>
       </div>
+    </div>
+
+    <!-- The founding room: 100 chairs, one per seat. The count is the number of paid orders, never typed in here. -->
+    <div class="seats" id="seats">
+      <div class="seats-stage">
+        <canvas aria-hidden="true"></canvas>
+        <div class="wrap seats-in">
+          <p class="seats-first" aria-hidden="true">One hundred founding seats.</p>
+          <div class="seats-count">
+            <h3 class="seats-title">
+              <span class="sr-only seats-sr"></span>
+              <span class="seats-num" aria-hidden="true"><span class="odo"></span><span class="seats-of"></span></span>
+              <span class="seats-label" aria-hidden="true">100 founding seats</span>
+            </h3>
+            <p class="seats-price" data-founding-only><b><span class="only-in">₹4,999</span><span class="only-intl">$69</span></b> while they last, then <span class="only-in">₹24,999</span><span class="only-intl">$297</span>.</p>
+            <button type="button" class="btn" data-checkout hidden><span data-founding-label="Buy the course">Buy your founding seat</span> <span class="arr" aria-hidden="true">→</span></button>
+            <p class="fine seats-fine" data-founding-only>Live count. It only moves when someone pays.</p>
+            <p class="sr-only seats-live" role="status"></p>
+          </div>
+          <div class="seats-flat" aria-hidden="true"></div>
+        </div>
+      </div>
+      <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="seat-chair" viewBox="0 0 20 24"><path fill="currentColor" d="M5 1h10a2 2 0 0 1 2 2v7a1 1 0 0 1-1 1h-1v2h1.5a1.5 1.5 0 0 1 1.5 1.5v1a1 1 0 0 1-1 1h-.4L18 23h-1.8l-1.1-6.500H4.900L3.800 23H2l1.400-6.500H3a1 1 0 0 1-1-1v-1A1.500 1.500 0 0 1 3.500 13H5v-2H4a1 1 0 0 1-1-1V3a2 2 0 0 1 2-2Z"/></symbol></svg>
     </div>
   </section>
 

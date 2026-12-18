@@ -1,0 +1,78 @@
+/* Founding seats: the live count in the price card and the pinned room of 100 chairs.
+   Sits inside .reset, on Leo's paper. Logic: seats.js, 3D: seats3d.js. */
+
+/* ---------- Price card line: 100 ticks, one per seat ---------- */
+@property --left { syntax: '<percentage>'; inherits: true; initial-value: 100%; }
+.seat-left { margin: 18px 0 0; }
+.seat-left p { margin: 0 0 8px; color: var(--ink-muted); font-size: 15px; }
+.seat-left b { color: var(--ink); font: 800 22px/1 var(--display); letter-spacing: -.02em; }
+.seat-ticks {
+  height: 18px;
+  background: linear-gradient(90deg, var(--cta-on-paper) var(--left), rgba(22, 20, 27, .2) 0);
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(1% - 1.4px), transparent 0 1%);
+  mask: repeating-linear-gradient(90deg, #000 0 calc(1% - 1.4px), transparent 0 1%);
+  clip-path: inset(0 100% 0 0);
+}
+.seat-left.seen .seat-ticks { clip-path: inset(0); transition: clip-path 1.1s var(--ease), --left .8s var(--ease); }
+
+/* ---------- The room ---------- */
+.reset:has(.seats) { padding-bottom: 0; }
+.seats { position: relative; margin-top: clamp(32px, 4vw, 56px); }
+:root[data-region] .seats:not(.flat) { height: 280svh; }
+.seats-stage { position: sticky; top: 64px; height: calc(100svh - 64px); min-height: 480px; overflow: clip; }
+.seats canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .5s; }
+.seats.gl-on canvas { opacity: 1; }
+.seats-in { position: relative; display: grid; align-content: center; height: 100%; pointer-events: none; }
+.seats-in button { pointer-events: auto; }
+.seats-first, .seats-count { grid-area: 1 / 1; align-self: center; }
+.seats-first { margin: 0; max-width: 8em; font: 800 clamp(38px, 6vw, 84px)/1.04 var(--display); letter-spacing: -.035em; color: var(--ink); text-wrap: balance; transition: opacity .35s, transform .6s var(--ease); }
+.seats.filling .seats-first { opacity: 0; transform: translateY(-40px); }
+
+.seats-count { max-width: 560px; opacity: 0; visibility: hidden; transform: translateY(40px); transition: opacity .45s, transform .7s var(--ease), visibility 0s .45s; }
+.seats.counting .seats-count { opacity: 1; visibility: visible; transform: none; transition: opacity .45s .08s, transform .7s var(--ease) .08s, visibility 0s; }
+.seats-title { margin: 0; font: 800 clamp(22px, 2.5vw, 34px)/1.15 var(--display); letter-spacing: -.02em; color: var(--ink); }
+.seats-num { display: flex; align-items: baseline; margin: 0 0 2px -.04em; font-size: clamp(120px, min(16.5vw, 38svh), 290px); line-height: .9; letter-spacing: -.06em; }
+.seats:not(.has-count) .seats-num, .seats:not(.has-count) .seats-fine { display: none; }
+.sold-out .seats-num { display: none; }
+.odo { display: inline-flex; }
+.reel { display: inline-block; letter-spacing: 0; height: 1.04em; margin: -.07em -.045em -.07em 0; overflow: clip; transition: width .6s var(--ease); -webkit-mask: linear-gradient(transparent, #000 10% 90%, transparent); mask: linear-gradient(transparent, #000 10% 90%, transparent); }
+.reel-in { display: block; transform: translateY(calc(var(--d, 0) * -1.04em)); transition: transform 1.5s cubic-bezier(.16, 1, .3, 1); }
+.reel:nth-child(2) .reel-in { transition-duration: 1.9s; }
+.reel:nth-child(3) .reel-in { transition-duration: 2.2s; }
+.reel-in > span { display: block; height: 1.04em; line-height: 1.04em; width: max-content; }
+.seats-of { margin-left: .3em; font-size: .3em; letter-spacing: -.03em; color: var(--ink-muted); }
+.seats-price { margin: 14px 0 0; color: var(--ink-muted); font-size: 17px; }
+.seats-price b { color: var(--ink); }
+.seats .btn { margin-top: 22px; }
+
+/* Flat room: no pin, no 3D */
+.seats-flat { display: none; }
+.seats.flat .seats-stage { position: relative; top: 0; height: auto; min-height: 0; padding: 8px 0 clamp(72px, 10vw, 120px); }
+.seats.flat canvas, .seats.flat .seats-first { display: none; }
+.seats.flat .seats-in { gap: 34px; align-items: center; height: auto; }
+.seats.flat .seats-count { grid-area: auto; opacity: 1; visibility: visible; transform: none; }
+.seats.flat .seats-flat { display: grid; grid-template-columns: repeat(10, 1fr); gap: 10px 8px; max-width: 460px; }
+.seats-flat svg { width: 100%; color: var(--cta-on-paper); }
+.seats-flat svg.is-taken { color: rgba(22, 20, 27, .28); }
+@media (min-width: 900px) { .seats.flat .seats-in { grid-template-columns: 1.1fr .9fr; } }
+
+@media (max-width: 899px) and (orientation: portrait) {
+  .seats-in { align-content: start; padding-top: clamp(18px, 4svh, 44px); }
+  .seats-first, .seats-count { align-self: start; }
+  .seats-num { font-size: clamp(112px, min(41vw, 25svh), 220px); }
+  .seats-price { margin-top: 8px; font-size: 15.5px; }
+  .seats .btn { margin-top: 14px; }
+}
+/* Phones held sideways */
+@media (max-height: 520px) and (orientation: landscape) {
+  .seats-stage { min-height: 0; }
+  .seats-num { font-size: 33svh; }
+  .seats-title { font-size: 20px; }
+  .seats-price { margin-top: 6px; font-size: 14.5px; }
+  .seats .btn { margin-top: 10px; min-height: 46px; padding-block: 10px; }
+  .seats-fine { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reel, .reel-in, .seat-left.seen .seat-ticks, .seats-count { transition: none !important; }
+}
+@media (max-height: 700px) and (orientation: portrait) { .seats-fine { display: none; } }
