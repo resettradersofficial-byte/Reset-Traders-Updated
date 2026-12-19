@@ -67,6 +67,7 @@
 <link rel="stylesheet" href="assets/v2/tokens.css">
 <link rel="stylesheet" href="assets/v2/hero.css">
 <link rel="stylesheet" href="assets/v2/seats.css?v=20261218">
+<link rel="stylesheet" href="assets/v2/journal.css?v=20261219">
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
 </script>
@@ -77,6 +78,7 @@
 <script src="assets/checkout/config.js?v=20261120jan"></script>
 <script type="module" src="assets/checkout/checkout.js?v=20261217a"></script>
 <script type="module" src="assets/v2/seats.js?v=20261218"></script>
+<script type="module" src="assets/v2/journal.js?v=20261219"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -411,36 +413,61 @@
 
   <section class="journal" id="journal" aria-labelledby="journal-title">
     <div class="wrap">
-      <div class="journal-grid">
-        <div class="journal-copy">
-          <p class="kicker">Journal Pro <span class="badge badge-beta">Free beta</span></p>
-          <h2 id="journal-title">Catch the hijack between trades.</h2>
-          <p class="lede">Not ready for the course? Start here. Log a trade in 20 seconds, tag the hijack, and see what it cost you each week.</p>
-          <ul class="journal-points">
-            <li><b>Tilt Tax.</b> What the trades you took right after a loss really made, added up every week.</li>
-            <li><b>A check before you click.</b> The 60-Second Ego Check asks who wants this trade: you, or the hijack.</li>
-            <li><b>Your stop rules, enforced.</b> Minutes off-screen after a loss, and done for the day after two losses in a row.</li>
-            <li><b>Set up for your hijack.</b> Rusher, Performer, Competitor or Intellectualizer, straight from your audit.</li>
-          </ul>
-          <div class="journal-cta">
+      <div class="jr">
+        <div>
+          <div class="jr-intro">
+            <p class="kicker">Journal Pro <span class="badge badge-beta">Free beta</span></p>
+            <h2 id="journal-title">Catch the hijack between trades.</h2>
+            <p class="lede">Not ready for the course? Start here. This is the journal on a Rusher's Friday. The screens are from the app, the trades are examples.</p>
             <a class="btn" href="journal/">Start your free journal <span class="arr" aria-hidden="true">→</span></a>
-            <p class="fine">No card needed. Only you can see your trades. Free while in beta, then <span class="only-in">₹999</span><span class="only-intl">$15</span> a month.</p>
+            <p class="fine">No card needed. Only you can see your trades, and you can export them any time. Free while in beta, then <span class="only-in">₹999</span><span class="only-intl">$15</span> a month.</p>
           </div>
+          <ol class="jr-steps">
+            <li class="on">
+              <div><p class="jr-time">11:42 am</p>
+              <h3>Log the loss.</h3>
+              <p>The amount, whether it was in your plan, and who took the trade. Three taps and a number, about 20 seconds.</p></div>
+              <figure><img class="jr-screen only-in" src="assets/v2/journal/log-in.webp" width="780" height="1440" loading="lazy" alt="Journal screen: a ₹2,400 loss, not in the plan, taken by the Rusher"><img class="jr-screen only-intl" src="assets/v2/journal/log-usd.webp" width="780" height="1440" loading="lazy" alt="Journal screen: a $120 loss, not in the plan, taken by the Rusher"></figure>
+            </li>
+            <li>
+              <div><p class="jr-time">11:45 am</p>
+              <h3>Sit out the cooldown.</h3>
+              <p>The journal counts down the minutes you promised to stay off-screen. After two losses in a row, it tells you to stop for the day. You choose both limits.</p></div>
+              <figure><img class="jr-screen only-in" src="assets/v2/journal/cool-in.webp" width="780" height="1440" loading="lazy" alt="Journal screen: 7 minutes left in your cooldown, with a button for the 60-Second Ego Check"><img class="jr-screen only-intl" src="assets/v2/journal/cool-usd.webp" width="780" height="1440" loading="lazy" alt="Journal screen: 7 minutes left in your cooldown, with a button for the 60-Second Ego Check"></figure>
+            </li>
+            <li>
+              <div><p class="jr-time">Still 11:45 am</p>
+              <h3>Ask who wants the next one.</h3>
+              <p>The 60-Second Ego Check: three questions and one slow breath before you click. Skip the trade and the journal counts an urge caught.</p></div>
+              <figure><img class="jr-screen" src="assets/v2/journal/check.webp" width="780" height="1440" loading="lazy" alt="Journal screen: The Rusher wants this trade. Three questions answered: the size is bigger and the aim is to get something back"></figure>
+            </li>
+            <li>
+              <div><p class="jr-time">End of the week</p>
+              <h3>See what the hijack cost.</h3>
+              <p>First the count: hijacked trades this week against last week. Then the money over eight weeks, with your Tilt Tax: what you made or lost on trades within 30 minutes of a loss.</p></div>
+              <figure><img class="jr-screen only-in" src="assets/v2/journal/week-in.webp" width="780" height="2300" loading="lazy" alt="Journal screen: 3 hijacked trades this week, down from 5 last week, with a bar for each of the last 8 weeks"><img class="jr-screen only-intl" src="assets/v2/journal/week-usd.webp" width="780" height="2300" loading="lazy" alt="Journal screen: 3 hijacked trades this week, down from 5 last week, with a bar for each of the last 8 weeks"></figure>
+            </li>
+          </ol>
         </div>
-        <div class="journal-demo" aria-hidden="true">
-          <div class="jd-card">
-            <div class="jd-head"><img src="journal/img/emblem-128.webp" alt="" width="128" height="128" loading="lazy"><span>This week</span><span class="jd-tag">Example</span></div>
-            <p class="jd-k">Tilt Tax</p>
-            <p class="jd-big"><span class="only-in">−₹6,200</span><span class="only-intl">−$410</span></p>
-            <p class="jd-sub">3 trades taken within 10 minutes of a loss</p>
-            <ul class="jd-list">
-              <li><span class="jd-chip hot">Rusher</span><span>Re-entry 2 min after a stop</span><b class="neg"><span class="only-in">−₹3,800</span><span class="only-intl">−$250</span></b></li>
-              <li><span class="jd-chip hot">Rusher</span><span>Doubled size to win it back</span><b class="neg"><span class="only-in">−₹2,400</span><span class="only-intl">−$160</span></b></li>
-              <li><span class="jd-chip">Me, clean</span><span>Waited for my setup</span><b class="pos"><span class="only-in">+₹4,100</span><span class="only-intl">+$270</span></b></li>
-            </ul>
-            <p class="jd-stop">Done for today: 2 losses in a row. Back tomorrow.</p>
-          </div>
+        <div class="jr-phone" aria-hidden="true">
+          <div class="jr-stick"><div class="jr-body"><div class="jr-view">
+            <div class="jr-page on"><img class="jr-screen only-in" src="assets/v2/journal/log-in.webp" width="780" height="1440" loading="lazy" alt=""><img class="jr-screen only-intl" src="assets/v2/journal/log-usd.webp" width="780" height="1440" loading="lazy" alt=""></div>
+            <div class="jr-page"><img class="jr-screen only-in" src="assets/v2/journal/cool-in.webp" width="780" height="1440" loading="lazy" alt=""><img class="jr-screen only-intl" src="assets/v2/journal/cool-usd.webp" width="780" height="1440" loading="lazy" alt=""></div>
+            <div class="jr-page"><img class="jr-screen" src="assets/v2/journal/check.webp" width="780" height="1440" loading="lazy" alt=""></div>
+            <div class="jr-page"><img class="jr-screen pan only-in" src="assets/v2/journal/week-in.webp" width="780" height="2300" loading="lazy" alt=""><img class="jr-screen pan only-intl" src="assets/v2/journal/week-usd.webp" width="780" height="2300" loading="lazy" alt=""><img class="jr-screen bar only-in" src="assets/v2/journal/week-in.webp" width="780" height="208" loading="lazy" alt=""><img class="jr-screen bar only-intl" src="assets/v2/journal/week-usd.webp" width="780" height="208" loading="lazy" alt=""></div>
+          </div></div></div>
         </div>
+      </div>
+      <div class="jr-fit">
+        <h3>It changes with your hijack.</h3>
+        <p>Come from your audit result and it's already set. You can change it any time.</p>
+        <ul>
+          <li><img src="journal/img/avatar-rusher.webp" alt="" width="56" height="56" loading="lazy"><span><b>Rusher</b>Your cooldown sits at the top after every loss.</span></li>
+          <li><img src="journal/img/avatar-performer.webp" alt="" width="56" height="56" loading="lazy"><span><b>Performer</b>Your P&amp;L stays hidden while you trade.</span></li>
+          <li><img src="journal/img/avatar-competitor.webp" alt="" width="56" height="56" loading="lazy"><span><b>Competitor</b>Every log asks if you sized up.</span></li>
+          <li><img src="journal/img/avatar-intellectualizer.webp" alt="" width="56" height="56" loading="lazy"><span><b>Intellectualizer</b>You count the valid setups you let pass.</span></li>
+        </ul>
+        <a class="btn" href="journal/">Start your free journal <span class="arr" aria-hidden="true">→</span></a>
       </div>
     </div>
   </section>

@@ -1,0 +1,70 @@
+/* Journal Pro on the homepage: one trading day, told with real screens from /journal/ (example trades).
+   Wide: the steps scroll past a phone that stays put. Narrow: a swipe row, one screen per step. Logic: journal.js. */
+
+.jr-intro { max-width: 600px; }
+.jr-intro .lede { margin-bottom: 26px; }
+.jr-intro .fine { max-width: 46ch; }
+
+.jr-steps { list-style: none; margin: 40px 0 0; padding: 0; }
+.jr-time { margin: 0 0 6px; color: var(--muted); font: 600 14.5px var(--body); font-variant-numeric: tabular-nums; }
+.jr-steps h3 { margin: 0; font: 700 clamp(22px, 2.3vw, 30px)/1.15 var(--display); letter-spacing: -.02em; text-wrap: balance; }
+.jr-steps h3 + p { margin: 10px 0 0; max-width: 42ch; color: var(--muted); }
+
+.jr-screen { display: block; width: 100%; background: #f5f2ec; object-fit: cover; object-position: top; }
+.jr-steps figure { margin: 20px 0 0; border-radius: 30px; padding: 7px; background: #26232c; }
+.jr-steps .jr-screen { height: auto; aspect-ratio: 390 / 560; border-radius: 23px; }
+.jr-phone { display: none; }
+
+/* ---------- Narrow: swipe row ---------- */
+@media (max-width: 899px) {
+  .jr-steps { display: flex; gap: 18px; margin-inline: -16px; padding: 0 16px 14px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: 16px; scrollbar-width: thin; scrollbar-color: #4a4452 transparent; }
+  .jr-steps li { display: grid; grid-template-rows: 1fr auto; flex: 0 0 min(80vw, 330px); scroll-snap-align: start; }
+  .jr-intro .btn { width: 100%; }
+}
+@media (min-width: 600px) and (max-width: 899px) { .jr-intro .btn { width: auto; } }
+
+/* ---------- Wide: sticky phone ---------- */
+@media (min-width: 900px) {
+  .jr { display: grid; grid-template-columns: 1.1fr .9fr; gap: 56px; }
+  .jr-steps { position: relative; margin-top: 12vh; padding-left: 38px; }
+  /* The rail: red while the hijack is in charge, calm blue once you check yourself. */
+  .jr-steps::before, .jr-steps::after { content: ""; position: absolute; left: 6px; top: 10px; bottom: 10px; width: 2px; border-radius: 2px; background: var(--line); }
+  .jr-steps::after { background: linear-gradient(var(--hijack) 25%, var(--cta) 62%); clip-path: inset(0 0 calc(100% - var(--p, 0) * 100%) 0); }
+  .jr-steps li { position: relative; min-height: max(52svh, 330px); transition: opacity .4s; }
+  .jr-steps li:last-child { min-height: max(85svh, 480px); }
+  .jr-steps li::before { content: ""; position: absolute; z-index: 1; left: -38px; top: 4px; width: 14px; height: 14px; border-radius: 50%; background: var(--bg); border: 2px solid #4a4452; box-sizing: border-box; transition: background .3s, border-color .3s; }
+  .jr-steps li.done::before { border-color: var(--dot, var(--hijack)); background: var(--dot, var(--hijack)); }
+  .jr-steps li:nth-child(n + 3) { --dot: var(--cta); }
+
+  :root[data-region] .jr-steps li:not(.on) { opacity: .45; }
+  :root[data-region] .jr-steps figure { display: none; }
+  .jr-steps figure { max-width: 320px; }
+
+  :root[data-region] .jr-phone { display: block; }
+  .jr-stick { position: sticky; top: 64px; height: calc(100svh - 64px); display: grid; place-content: center; perspective: 1500px; }
+  .jr-stick::before { content: ""; position: absolute; inset: 8% 0; background: radial-gradient(closest-side, rgba(244, 240, 234, .13), transparent); }
+  .jr-body { position: relative; width: 330px; height: min(624px, 100svh - 112px); box-sizing: border-box; padding: 9px; border-radius: 42px; background: #26232c; box-shadow: inset 0 0 0 1px #3f3a48, 0 40px 80px -30px #000; transform: rotateY(var(--turn, -9deg)) rotateX(2deg); }
+  .jr-view { position: relative; height: 100%; overflow: hidden; border-radius: 33px; background: #f5f2ec; }
+  .jr-page { position: absolute; inset: 0; overflow: hidden; background: #f5f2ec; transform: translateY(102%); transition: transform .65s var(--ease); }
+  .jr-page.on { transform: none; box-shadow: 0 -14px 30px rgba(20, 18, 10, .18); }
+  .jr-page .jr-screen { height: auto; }
+  .jr-page .pan { transform: translateY(calc(var(--pan, 0) * -1px)); }
+  .jr-page .bar { position: absolute; inset: 0 0 auto; aspect-ratio: 390 / 104; }
+}
+@media (min-width: 900px) and (prefers-reduced-motion: reduce) {
+  .jr-body { transform: none; }
+  .jr-page, .jr-steps li, .jr-steps li::before { transition: none; }
+}
+
+/* ---------- What changes with your hijack ---------- */
+.jr-fit { margin-top: clamp(48px, 6vw, 80px); padding-top: clamp(32px, 4vw, 48px); border-top: 1px solid var(--line); }
+.jr-fit h3 { margin: 0; font: 700 clamp(22px, 2.3vw, 30px)/1.15 var(--display); letter-spacing: -.02em; }
+.jr-fit h3 + p { margin: 10px 0 0; color: var(--muted); }
+.jr-fit ul { list-style: none; margin: 28px 0 0; padding: 0; display: grid; gap: 22px 32px; }
+@media (min-width: 600px) { .jr-fit ul { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 1100px) { .jr-fit ul { grid-template-columns: repeat(4, 1fr); } }
+.jr-fit li { display: grid; grid-template-columns: 56px 1fr; gap: 14px; align-items: start; color: var(--muted); font-size: 15px; line-height: 1.45; }
+.jr-fit li img { width: 56px; height: 56px; border-radius: 50%; background: var(--paper-panel); object-fit: cover; }
+.jr-fit li b { display: block; color: var(--text); font: 700 16px/1.3 var(--display); }
+.jr-fit .btn { margin-top: 32px; }
+@media (max-width: 599px) { .jr-fit .btn { width: 100%; } }
