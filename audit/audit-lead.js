@@ -65,7 +65,8 @@ const db = getFirestore(initializeApp(firebaseConfig, "audit"));
 const params = new URLSearchParams(location.search);
 const source = params.get("test") === "1" ? "test" : "audit";
 // Where the visitor came from (?ref=dm etc.). Anything outside this list is ignored.
-const ALLOWED_REFS = ["dm", "bio", "story", "reel", "site"];
+// email = the retake link in a follow-up email, friend = the link people forward.
+const ALLOWED_REFS = ["dm", "bio", "story", "reel", "site", "email", "friend"];
 // Homepage links carry ref=site-hero, site-nav and so on; they all count as "site".
 const refParam = String(params.get("ref") || "").trim().toLowerCase().replace(/^site-[a-z]+$/, "site");
 const ref = ALLOWED_REFS.includes(refParam) ? refParam : null;
@@ -119,6 +120,8 @@ async function sendEmail(email, profile, isRetake) {
       isRetake,
       ...(ref ? { ref } : {}),
       ...(turnstile ? { turnstile } : {}),
+      // The text above the email box says the follow-ups are coming. Test runs (?test=1) are left out.
+      followups: source === "audit",
       website: "",
       profile: { type: profile.type, pct: profile.pct, body: profile.body, nerve: profile.nerve, stage: profile.stage, rule: profile.rule, level: profile.level, root: profile.root, leads: profile.leads, patterns: profile.patterns }
     })

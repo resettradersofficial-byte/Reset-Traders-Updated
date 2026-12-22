@@ -10,6 +10,20 @@ workers_dev = true
 #   INTERNAL_TOKEN     shared with the payment Worker; lets it send invoices through /internal/send
 #   TURNSTILE_SECRET_KEY  secret key of the "Reset Audit" Turnstile widget (optional: no check while unset)
 
+# Follow-up emails (src/followups.js): "on" sends them, anything else pauses them. New people are still added while paused.
+[vars]
+FOLLOWUPS = "on"
+
+# Once an hour, at minute 20.
+[triggers]
+crons = ["20 * * * *"]
+
+# Who is in the follow-up series. Table: schema.sql
+[[d1_databases]]
+binding = "DB"
+database_name = "audit-followups"
+database_id = "SET_AT_DEPLOY"
+
 # Per-IP and per-email throttles so the Worker can't be used to email-bomb someone.
 [[ratelimits]]
 name = "IP_LIMIT"

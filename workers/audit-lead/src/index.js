@@ -3,6 +3,9 @@
 // Google Apps Script web app (sends from the Reset Traders Gmail), in the background.
 // The email body is built only from the fixed tables below, keyed by validated enum values,
 // so nothing the client sends is ever echoed into the HTML except the validated email and integer percentages.
+// The 4 follow-up emails after it live in followups.js (hourly timer, unsubscribe page).
+
+import { enrol, handleUnsubscribe, runFollowups, stopForBuyer } from "./followups.js";
 
 const ALLOWED_ORIGINS = new Set([
   "https://resettraders.com",
@@ -11,7 +14,7 @@ const ALLOWED_ORIGINS = new Set([
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/;
 const MAX_BODY_BYTES = 4096;
 const EMAIL_RE = /^[^\s@<>"'()\\,;:]+@[^\s@<>"'()\\,;:]+\.[^\s@<>"'()\\,;:]{2,}$/;
-const ALLOWED_REFS = ["dm", "bio", "story", "reel", "site"];
+const ALLOWED_REFS = ["dm", "bio", "story", "reel", "site", "email", "friend"];
 const LEVELS = ["steady", "mixed", "strong"];
 
 // Content mirrors audit/index.html (TYPES / BODY / NERVE / STAGE / week). Keep them in sync.
@@ -173,8 +176,10 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 
 export function validate(payload) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return { error: "Bad request." };
-  const allowedTop = new Set(["email", "profile", "isRetake", "website", "ref", "turnstile"]);
+  const allowedTop = new Set(["email", "profile", "isRetake", "website", "ref", "turnstile", "followups"]);
   if (Object.keys(payload).some((k) => !allowedTop.has(k))) return { error: "Unexpected field." };
+  // true only from a page that tells the visitor the follow-up emails are coming.
+  if (payload.followups !== undefined && typeof payload.followups !== "boolean") return { error: "Invalid followups." };
   if (payload.ref !== undefined && !ALLOWED_REFS.includes(payload.ref)) return { error: "Invalid ref." };
 
   const email = typeof payload.email === "string" ? payload.email.trim().toLowerCase() : "";
@@ -208,6 +213,7 @@ export function validate(payload) {
     email,
     ref: payload.ref || null,
     isRetake: payload.isRetake === true,
+    followups: payload.followups === true,
     profile: { type: p.type, body: p.body, nerve: p.nerve, stage: p.stage, pct: { R: pct.R, P: pct.P, C: pct.C, I: pct.I }, level: p.level || null, root: p.root || null, leads: p.leads || [], patterns: p.patterns || [] }
   };
 }
@@ -250,13 +256,17 @@ export function buildContactEmail({ name, email, topic, message }) {
   return { to: CONTACT_TO, replyTo: email, subject: `[Contact] ${label}: ${name.slice(0, 60)}`, html, tags: ["contact", "contact-" + topic] };
 }
 
+// Rebuilt server-side with the same formula as the page, never taken from the client.
+export function stopRule({ type, body, nerve }) {
+  const ruleRaw = `When ${BODY[body].cue} after a loss, I ${TYPES[type].breaker}, before I ${NERVE[nerve].act}.`;
+  return ruleRaw.charAt(0).toUpperCase() + ruleRaw.slice(1);
+}
+
 export function buildEmail({ email, isRetake, profile }) {
   const T = TYPES[profile.type];
   const B = BODY[profile.body];
   const N = NERVE[profile.nerve];
-  // Rebuilt server-side with the same formula as the page, never taken from the client.
-  const ruleRaw = `When ${B.cue} after a loss, I ${T.breaker}, before I ${N.act}.`;
-  const rule = ruleRaw.charAt(0).toUpperCase() + ruleRaw.slice(1);
+  const rule = stopRule(profile);
   const days = week(T.drill);
   if (shapeOf(profile) === "blend") { const o = TYPES[profile.leads.find((n) => n !== profile.type)]; days[5] = `Your second hijack, the ${profile.leads.find((n) => n !== profile.type)}: ${o.drill}`; }
   // New pages send level/root: pct is then the share of the 8 trading moments per hijack.
@@ -370,7 +380,14 @@ async function limited(limiter, key) {
 }
 
 export default {
+  // Hourly: sends the follow-up emails that are due (followups.js).
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(runFollowups(env, { ruleFor: stopRule, send: (m) => sendViaBrevo(env, m), now: event.scheduledTime || Date.now() })
+      .catch((err) => console.error("followup run failed", String(err && err.message || err))));
+  },
+
   async fetch(request, env, ctx) {
+    if (new URL(request.url).pathname === "/unsubscribe") return handleUnsubscribe(request, env);
     // Internal mail relay for the payment Worker (invoices). Not for browsers: needs INTERNAL_TOKEN.
     if (new URL(request.url).pathname === "/internal/send") return handleInternalSend(request, env);
     const origin = request.headers.get("Origin") || "";
@@ -418,8 +435,12 @@ export default {
       if (hasBrevo && await sendViaBrevo(env, withRef)) return true;
       return hasAppsScript ? sendViaAppsScript(env, withRef) : false;
     })();
-    if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(work);
-    else await work;
+    // Follow-ups: only for the live site, and only when the page said they're coming. A problem here never touches the result email.
+    const series = result.followups && ALLOWED_ORIGINS.has(origin)
+      ? enrol(env, { email: result.email, profile: result.profile, shape: shapeOf(result.profile) }).catch((err) => console.error("enrol failed", String(err && err.message || err)))
+      : null;
+    if (ctx && typeof ctx.waitUntil === "function") { ctx.waitUntil(work); if (series) ctx.waitUntil(series); }
+    else { await work; await series; }
     return json(202, { ok: true, queued: true }, origin);
   }
 };
@@ -454,6 +475,10 @@ async function handleInternalSend(request, env) {
   if (!to || to.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(to)) return reply(400, { error: "Invalid email." });
   if (typeof m.subject !== "string" || !m.subject || typeof m.html !== "string" || !m.html) return reply(400, { error: "Missing subject or html." });
   const tags = Array.isArray(m.tags) ? m.tags.filter((t) => typeof t === "string").slice(0, 5) : ["invoice"];
+  // An invoice or a welcome email means this person bought: stop their follow-ups (test invoices don't count).
+  if ((tags.includes("invoice") && !m.subject.startsWith("[TEST]")) || tags.includes("welcome")) {
+    await stopForBuyer(env, to).catch((err) => console.error("stopForBuyer failed", String(err && err.message || err)));
+  }
   const ok = await sendViaBrevo(env, { to, subject: m.subject.slice(0, 200), html: m.html, tags });
   return reply(ok ? 200 : 502, { ok });
 }
@@ -470,6 +495,8 @@ export async function sendViaBrevo(env, message) {
         to: [{ email: message.to }],
         subject: message.subject,
         htmlContent: message.html,
+        ...(message.text ? { textContent: message.text } : {}),
+        ...(message.headers ? { headers: message.headers } : {}),
         tags: message.tags || ["audit-result", ...(message.ref ? ["ref-" + message.ref] : [])]
       })
     });
