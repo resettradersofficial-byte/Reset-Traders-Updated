@@ -68,7 +68,8 @@ const source = params.get("test") === "1" ? "test" : "audit";
 // email = the retake link in a follow-up email, friend = the link people forward.
 const ALLOWED_REFS = ["dm", "bio", "story", "reel", "site", "email", "friend"];
 // Homepage links carry ref=site-hero, site-nav and so on; they all count as "site".
-const refParam = String(params.get("ref") || "").trim().toLowerCase().replace(/^site-[a-z]+$/, "site");
+// The Instagram bio link says ref=igbio: that counts as "bio".
+const refParam = String(params.get("ref") || "").trim().toLowerCase().replace(/^site-[a-z]+$/, "site").replace(/^ig-?(bio|story|reel|dm)$/, "$1");
 const ref = ALLOWED_REFS.includes(refParam) ? refParam : null;
 
 function takenBefore() {
