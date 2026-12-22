@@ -22,7 +22,7 @@ crons = ["20 * * * *"]
 [[d1_databases]]
 binding = "DB"
 database_name = "audit-followups"
-database_id = "SET_AT_DEPLOY"
+database_id = "aaf57c16-17c4-4eaa-a6a5-ecea8d904500"
 
 # Per-IP and per-email throttles so the Worker can't be used to email-bomb someone.
 [[ratelimits]]
