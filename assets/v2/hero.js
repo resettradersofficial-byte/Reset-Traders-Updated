@@ -87,14 +87,44 @@ const BUDDY = {
 let buddyTimer = 0;
 let buddyAt = '';
 let buddyWhisper = -1;
-function buddySpeak(line, hold = 3800) {
+// The bubble never sits on a heading or a button: a line waits until the space beside Tilt is clear,
+// and a line already showing goes quiet when one scrolls under it.
+const BLOCKERS = 'h1, h2, h3, .btn, .hj-cta, .intro-cta, .ten-cta, .voices-cta, summary, .lede, .sub';
+let buddyPending = null;
+function bubbleBox() {
+  const b = buddy.getBoundingClientRect(), w = buddySay.offsetWidth, h = buddySay.offsetHeight;
+  const right = b.left - 8, bottom = b.top + b.height * 0.54;
+  return { left: right - w - 6, right: right + 6, top: bottom - h - 6, bottom: bottom + 6 };
+}
+function bubbleClear() {
+  const r = bubbleBox();
+  for (const el of document.querySelectorAll(BLOCKERS)) {
+    const e = el.getBoundingClientRect();
+    if (!e.width || e.bottom < r.top || e.top > r.bottom || e.right < r.left || e.left > r.right) continue;
+    if (el.closest('#buddy') || getComputedStyle(el).visibility === 'hidden') continue;
+    return false;
+  }
+  return true;
+}
+function buddySpeak(line, hold = 3800, force = false) {
   if (!buddy) return;
   clearTimeout(buddyTimer);
+  buddyPending = null;
   if (!line) { buddy.classList.remove('talking'); return; }
   buddySay.textContent = line;
+  if (!force && !bubbleClear()) { buddy.classList.remove('talking'); buddyPending = [line, hold]; return; }
   buddy.classList.add('talking');
   if (hold) buddyTimer = setTimeout(() => buddy.classList.remove('talking'), hold);
 }
+let buddyCheck = 0;
+addEventListener('scroll', () => {
+  if (buddyCheck || !buddy) return;
+  buddyCheck = requestAnimationFrame(() => {
+    buddyCheck = 0;
+    if (buddyPending) { if (bubbleClear()) buddySpeak(...buddyPending); }
+    else if (buddy.classList.contains('talking') && !buddy.classList.contains('scared') && !bubbleClear()) { clearTimeout(buddyTimer); buddy.classList.remove('talking'); }
+  });
+}, { passive: true });
 function buddyEnter(id) {
   if (!buddy || id === buddyAt) return;
   buddyAt = id;
@@ -109,9 +139,9 @@ function buddyScare(on) {
   buddySpeak(on ? LINES.fear : '', 0);
 }
 buddy?.addEventListener('click', () => {
-  if (buddy.dataset.state === 'frozen') { buddySpeak('…', 1400); return; }
+  if (buddy.dataset.state === 'frozen') { buddySpeak('…', 1400, true); return; }
   buddyWhisper = (buddyWhisper + 1) % WHISPERS.length;
-  buddySpeak(WHISPERS[buddyWhisper][1]);
+  buddySpeak(WHISPERS[buddyWhisper][1], 3800, true);
   VOICE.play(`whisper-${buddyWhisper + 1}-tilt`, true);
 });
 if (buddy && 'IntersectionObserver' in window) {

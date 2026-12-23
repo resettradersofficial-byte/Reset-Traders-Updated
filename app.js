@@ -419,7 +419,7 @@ function answerChat(text) {
     return "Your student login uses Firebase Authentication. Use the same email and password you created during checkout. If you bought The Trader Reset, your access is unchanged.";
   }
   if (has("market", "markets", "forex", "gold", "xau", "xauusd", "crypto", "bitcoin", "btc", "nifty", "bank nifty", "nas", "nq", "futures", "stock", "stocks")) {
-    return "The psychology work applies to any market. The India path speaks to Nifty and Bank Nifty F&O and expiry days; the international path is built for prop-firm traders on futures, forex and indices.";
+    return "The psychology work applies to any market. It is built for prop-firm and forex traders: challenges, funded accounts and your own capital on forex, gold, indices or futures.";
   }
   if (has("mentor", "mentorship", "omkar", "founder", "coach", "coaching", "1:1", "one to one")) {
     return "Omkar Pardeshi founded Reset Traders. Elite Mentorship is 1:1 and by application only: a short form, then a call. If it is not a fit, we will say so.";

@@ -411,7 +411,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
       <p class="hand">At the end you'll know what's really running your trades. And what to do about it.</p>
       <div class="sig"><img src="img/leo.webp" alt="">Leo</div>
     </div>
-    <p class="lede">About 3 minutes. Your answers stay on your device. Your result shows instantly, no signup.</p>
+    <p class="lede">About 3 minutes. Your answers stay on your device. Your hijack shows instantly, no signup. Your email unlocks the stop rule written for it.</p>
     <div><button class="cta" id="start" type="button">Start the audit</button></div>
   </section>
 
@@ -470,7 +470,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
     <!-- After unlock: what the hijack costs, and one button to the film. Nothing else. -->
     <div class="panel next offer" id="next" hidden>
       <p class="offer-kicker cost-kicker" id="cost-title">What the Rusher costs you</p>
-      <div class="cost-rows" id="cost-rows"><p class="cost-hero"><span class="cost-big">₹2,00,000</span><span class="cost-cap">lost by the average Indian F&amp;O trader in three years · SEBI, 2024</span></p></div>
+      <div class="cost-rows" id="cost-rows"><p class="cost-hero"><span class="cost-big">78.7%</span><span class="cost-cap">of failed prop-firm challenges broke the daily loss limit: one bad day · one firm’s own data</span></p></div>
       <button class="cta film-open" id="film-open" type="button"><span class="film-open-play" aria-hidden="true"></span>Watch what Tilt costs you <small class="film-len" id="film-len">30 s</small></button>
     </div>
 
@@ -493,7 +493,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
         <div class="pf-sc pf-v-time" data-d="3.4"><img class="pf-tilt pf-left" src="img/tilt_whisper.webp" alt="" width="248" height="281"><p class="pf-say pf-say-r"><span data-t="time"></span></p></div>
         <div class="pf-sc" data-d="3.8" data-voice="pitch-05-leo"><img class="pf-leo" src="img/leo-big.webp" alt="" width="547" height="680"><p class="pf-note"><span>I lost years to Tilt too. So I built the way out.</span><b class="sig">Leo</b></p></div>
         <div class="pf-sc" data-d="5" data-voice="pitch-06-tilt" data-voice-at="1.4"><div class="pf-cards"><p class="pf-card"><b>Your Personal Reset</b><span data-t="course"></span></p><p class="pf-card"><b>Journal Pro</b><span>Free in beta, then 3 months free.</span></p><p class="pf-card pf-card-bonus"><b>Bonus: the 1% Strategy</b><span>Not your average FVG setup. Every variation, free.</span></p></div><img class="pf-tilt pf-corner" src="img/tilt_whisper.webp" alt="" width="248" height="281"><p class="pf-say pf-say-top"><span>A journal? Now you'll write me down.</span></p></div>
-        <div class="pf-sc" data-d="3.6" data-voice="pitch-07-leo" data-voice-at="1.9"><div class="pf-chips"><p class="pf-chip pf-chip-big">Same trader, same edge: 80% passed with a stop rule, 39% without.</p></div><p class="pf-note pf-note-low"><span>Built on research, not motivation.</span><b class="sig">Leo</b></p></div>
+        <div class="pf-sc" data-d="3.6"><div class="pf-chips"><p class="pf-chip pf-chip-big">Same trader, same edge: 80% passed with a stop rule, 39% without.</p></div><p class="pf-note pf-note-low"><span>Our own simulation. The pattern, not a promise.</span><b class="sig">Leo</b></p></div>
         <div class="pf-sc pf-deal" data-d="5"><p class="pf-vs-k" data-t="lossK"></p><p class="pf-loss" data-t="loss"></p><p class="pf-vs-k pf-vs-fix">The fix · founding 100</p><p class="pf-price"><s data-t="was"></s> <b data-t="now"></b></p><p class="pf-vs-note" data-t="ratio"></p></div>
         <div class="pf-sc" data-d="3" data-voice="pitch-09-tilt"><img class="pf-tilt pf-mid pf-frozen" src="img/tilt_sad.webp" alt="" width="360" height="420"><p class="pf-say"><span>Founding 100 only. Maybe you'll miss it.</span></p></div>
         <div class="pf-sc pf-end" data-d="0" data-voice="pitch-10-leo"><img class="pf-end-leo" src="img/leo-big.webp" alt="" width="547" height="680"><p class="pf-note pf-note-end"><span>Your way out is right below.</span><b class="sig">Leo</b></p></div>
@@ -996,14 +996,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
   }
   // One cost number on the page; the film carries the rest and the offer.
   const PROP = ['78.7%', 'of failed prop-firm challenges broke the daily loss limit: one bad day · one firm’s own data'];
-  const COST = {
-    in: [['₹2,00,000', 'lost by the average Indian F&O trader in three years · SEBI, 2024'], PROP],
-    intl: [PROP]
-  };
-  const FILM = {
-    in: { money: 'In India I took about ₹2 lakh per trader. On average.', moneySrc: '93% of F&O traders lost · SEBI, FY22–FY24', time: 'And years. Most of them keep feeding me.', lossK: 'What Tilt costs the average trader', loss: '₹2,00,000', ratio: 'Less than 3% of what keeping him costs.' },
-    intl: { money: 'One bad day. That’s how I end most challenges.', moneySrc: '78.7% broke the daily limit · one firm’s own data', time: 'And years. Most keep going, and keep losing.', lossK: 'What Tilt costs you', loss: 'The challenge, in one bad day', ratio: '' }
-  };
+  // Same cost story everywhere: the audience is prop-firm and forex traders. Only the price changes by region.
+  const COST = [PROP];
+  const FILM = { money: 'One bad day. That’s how I end most challenges.', moneySrc: '78.7% broke the daily limit · one firm’s own data', time: 'And years. Most keep going, and keep losing.', lossK: 'What Tilt costs you', loss: 'The challenge, in one bad day', ratio: '' };
   const splitWords = (el, text) => {
     let i = 0;
     el.innerHTML = text.split(/(\s+)/).map(w => (/^\s*$/.test(w) ? w : `<span class="w" style="--i:${i++}">${esc(w)}</span>`)).join('');
@@ -1014,11 +1009,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
     const k = P.ruleType || P.top, name = TYPES[k].name, n = P.hijackN, calmLevel = P.level === 'steady';
     $('cost-title').textContent = `What the ${name} costs you`;
     $('offer-title').textContent = `The way out of the ${name}`;
-    $('cost-rows').innerHTML = COST[r].map(([big, cap]) => `<p class="cost-hero"><span class="cost-big">${esc(big)}</span><span class="cost-cap">${esc(cap)}</span></p>`).join('');
+    $('cost-rows').innerHTML = COST.map(([big, cap]) => `<p class="cost-hero"><span class="cost-big">${esc(big)}</span><span class="cost-cap">${esc(cap)}</span></p>`).join('');
     $('offer-price').textContent = o.price; $('offer-std').textContent = o.was;
     $('journal-price').textContent = JOURNAL_PRICE[r];
     $('offer-region').textContent = o.other; $('offer-region').dataset.region = r;
-    const f = FILM[r];
+    const f = FILM;
     const T = {
       intro: `So you found me. The ${name}.`,
       moments: calmLevel ? `Still here? Only ${n} of 8 moments. I'm patient.` : `Still here? You gave me ${n} of your 8 moments.`,
@@ -1036,8 +1031,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
     $('pf-char').src = m.big || m.img || 'img/leo-big.webp';
     $('pf-count').textContent = `${n}/8`;
     document.querySelector('.pf-v-moments').dataset.voice = `pitch-02-n${Math.max(0, Math.min(8, n))}-tilt`;
-    document.querySelector('.pf-v-money').dataset.voice = `pitch-03-${r}-tilt`;
-    document.querySelector('.pf-v-time').dataset.voice = `pitch-04-${r}-tilt`;
+    document.querySelector('.pf-v-money').dataset.voice = 'pitch-03-intl-tilt';
+    document.querySelector('.pf-v-time').dataset.voice = 'pitch-04-intl-tilt';
     try { pf.measure(); } catch (_) {} // film length on the result card includes this result's lines
     $('pf-words').innerHTML = [...document.querySelectorAll('#pf-screen .pf-sc')].map(sc => `<li>${esc(sc.textContent.replace(/\s+/g, ' ').trim())}</li>`).join('');
   }
