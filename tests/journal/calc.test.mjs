@@ -1,7 +1,7 @@
 // Journal Pro maths. Run from repo root: node --test tests/journal/calc.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { annotate, summarize, weekStart, minutesSinceLastLoss, money, headline, toCsv, weeklySeries, lossStreakToday, dayKey, scoreDay, scoreDays, monthSummary } from "../../journal/calc.js";
+import { annotate, summarize, weekStart, minutesSinceLastLoss, money, headline, toCsv, weeklySeries, lossStreakToday, dayKey, scoreDay, scoreDays, monthSummary, dayBullets, shortMoney } from "../../journal/calc.js";
 
 const at = (h, m = 0, day = 17) => new Date(2026, 10, day, h, m); // Tue 17 Nov 2026
 const T = (h, m, pnl, hijack = "none", planned = true, note) => ({ kind: "trade", at: at(h, m), pnl, hijack, planned, note });
@@ -210,4 +210,48 @@ test("calendar: days are split by local date, and the month counts bounce-backs"
   assert.deepEqual([m.slips, m.bounced], [2, 1]); // 17 -> 18 back on, 19 -> 20 not; the 20th has no next day yet
   assert.equal(m.mostBroken.days, 3);
   assert.equal(monthSummary(new Map()).days, 0);
+  assert.deepEqual([m.net, m.onNet, m.offNet], [131, 80, 51]);
+});
+
+test("calendar: shades deepen with tests on green days and breaks on red days", () => {
+  const sh = (l) => { const d = score(l, { cooldownMin: 10, lossStop: 9 }); return [d.followed, d.shade]; };
+  assert.deepEqual(sh([T(9, 0, 5)]), [true, 1]);
+  assert.deepEqual(sh([T(9, 0, -5)]), [true, 2]);
+  assert.deepEqual(sh([T(9, 0, -5), T(10, 0, -5), T(11, 0, -5)]), [true, 3]);
+  assert.deepEqual(sh([T(9, 0, 5, "Rusher")]), [false, 1]);
+  assert.deepEqual(sh([T(9, 0, 5, "Rusher"), T(10, 0, 5, "Rusher")]), [false, 2]);
+});
+
+test("calendar: short money fits a tile", () => {
+  assert.deepEqual([700, -700, 1250, -12400, 99950, 1400000, 25000000, 0].map((v) => shortMoney(v, "INR")), ["+700", "−700", "+1.3k", "−12.4k", "+1L", "+14L", "+2.5Cr", "0"]);
+  assert.deepEqual([999, 99950, 1400000].map((v) => shortMoney(v, "USD")), ["+999", "+100k", "+1.4M"]);
+});
+
+const oneDay = (list, contract = { cooldownMin: 10, lossStop: 2 }) => [...scoreDays(annotate(list.map((e, i) => ({ id: "t" + i, ...e })), 30), new Date(2026, 10, 1), new Date(2026, 11, 1), contract).values()][0];
+const say = (list, opt = {}) => dayBullets(oneDay(list), { cooldownMin: 10, lossStop: 2, ...opt }).map((b) => `${b.tone}: ${b.text}`);
+
+test("day summary: a lucky win, in the trader's own facts", () => {
+  assert.deepEqual(say([T(10, 0, -800), { ...T(10, 4, 1250, "Rusher", false, "Had to get it back"), size: "bigger" }, T(12, 0, 100)]), [
+    "plain: You took 3 trades between 10:00 and 12:00: 2 won, 1 lost.",
+    "bad: The Rusher took 1 trade at 10:04, outside your plan. It made ₹1,250.",
+    "bad: You were back 4 minutes after a loss. Your cooldown is 10.",
+    "bad: You sized up after a loss.",
+    "plain: Off-system trades: +₹1,250. Everything else: −₹700.",
+    "plain: You wrote: “Had to get it back”"
+  ]);
+});
+
+test("day summary: a disciplined losing day", () => {
+  assert.deepEqual(say([T(10, 0, -800), T(11, 0, -200)]), [
+    "plain: You took 2 trades between 10:00 and 11:00: 0 won, 2 lost.",
+    "good: Every one was in your plan.",
+    "good: After a loss, you stayed away for your 10-minute cooldown.",
+    "good: You hit 2 losses in a row and stopped."
+  ]);
+  assert.deepEqual(say([{ kind: "check", at: at(10), hijack: "Rusher", outcome: "skip" }]), ["plain: You took no trades.", "good: You caught 1 urge with the Ego Check and didn't click."]);
+});
+
+test("day summary: hidden P&L leaves out every amount", () => {
+  const lines = say([T(10, 0, -800), T(10, 4, 1250, "Rusher", false), T(11, 0, -90)], { showMoney: false }).join(" ");
+  assert.doesNotMatch(lines, /₹|800|1,250/);
 });

@@ -227,7 +227,7 @@ export function scoreDay(dayEntries, { cooldownMin = 10, lossStop = 2 } = {}) {
   const hits = { plan: 0, hijack: 0, cooldown: 0, stop: 0, size: 0 };
   let cooldownJudged = 0, cooldownUnsure = 0, stopReached = false, sizeJudged = 0, sizeUnsure = 0;
   let streak = 0, broken = 0, tradedOn = false, prevLoss = false;
-  const brokenIds = [];
+  const brokenIds = [], offWhy = new Map();
   for (const t of trades) {
     const why = [];
     if (t.planned === false) why.push("plan");
@@ -241,7 +241,7 @@ export function scoreDay(dayEntries, { cooldownMin = 10, lossStop = 2 } = {}) {
       if (t.size) { sizeJudged++; if (t.size === "bigger") why.push("size"); } else sizeUnsure++;
     }
     for (const r of why) hits[r]++;
-    if (why.length) brokenIds.push(t.id);
+    if (why.length) { brokenIds.push(t.id); offWhy.set(t.id, why); }
     if (why.some((r) => r !== "stop")) broken++;
     else if (why.length) tradedOn = true;
     prevLoss = t.pnl < 0;
@@ -255,8 +255,12 @@ export function scoreDay(dayEntries, { cooldownMin = 10, lossStop = 2 } = {}) {
   if (trades.length || urgesCaught) {
     level = broken >= 2 ? "spiral" : broken === 1 ? "lapse" : losses || urgesCaught ? "held" : "kept";
   }
+  // How strong the tile's colour is, 1 to 3. Green deepens with what tested you, red with how much broke.
+  const shade = level ? Math.min(3, broken || 1 + losses + urgesCaught) : 0;
   return {
-    level, trades: trades.length, broken, brokenIds, losses, urgesCaught, net: sum(trades),
+    level, followed: level === "held" || level === "kept", shade,
+    trades: trades.length, broken, brokenIds, offWhy, losses, urgesCaught, net: sum(trades),
+    offNet: sum(trades.filter((t) => offWhy.has(t.id))),
     rules: {
       plan: status("plan", trades.length), hijack: status("hijack", trades.length),
       cooldown: status("cooldown", cooldownJudged, cooldownUnsure), stop: status("stop", stopReached),
@@ -295,6 +299,72 @@ export function monthSummary(scores) {
     lapses: days.filter((d) => d.level === "lapse").length, spirals: days.filter((d) => d.level === "spiral").length,
     goodLosses: kept.filter((d) => d.net < 0).length,   // lost money, kept every rule
     luckyWins: off.filter((d) => d.net > 0).length,     // made money, broke a rule
-    mostBroken: daysBroken[0] || null, slips, bounced
+    mostBroken: daysBroken[0] || null, slips, bounced,
+    net: sum(days.map((d) => ({ pnl: d.net }))),
+    onNet: sum(kept.map((d) => ({ pnl: d.net }))),      // money on the days the system was followed
+    offNet: sum(off.map((d) => ({ pnl: d.net })))       // ... and on the days it wasn't
   };
+}
+
+// Short money for a small tile: +1.2k, −700, +1.4L (rupees), +1.4M (dollars).
+export function shortMoney(value, currency) {
+  const v = Math.round(value || 0), a = Math.abs(v);
+  const cut = (n, u) => `${n >= 100 ? Math.round(n) : Math.round(n * 10) / 10}${u}`;
+  const big = currency === "INR" ? (a >= 1e7 ? cut(a / 1e7, "Cr") : a >= 99950 ? cut(a / 1e5, "L") : null)
+    : a >= 999500 ? cut(a / 1e6, "M") : null;
+  return `${v < 0 ? "−" : v > 0 ? "+" : ""}${big || (a >= 1000 ? cut(a / 1000, "k") : a)}`;
+}
+
+// What the trader did that day, as short bullets. tone: "good" | "bad" | "plain".
+// d is one day from scoreDays. showMoney off leaves every amount out (Hide P&L).
+export function dayBullets(d, { cooldownMin = 10, lossStop = 2, currency = "INR", showMoney = true, time = (t) => t.toTimeString().slice(0, 5) } = {}) {
+  const out = [];
+  const add = (tone, text) => out.push({ tone, text });
+  const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
+  const cash = (v) => money(v, currency, { sign: true });
+  const list = [...d.entries].sort((a, b) => a.at - b.at);
+  const trades = list.filter((x) => x.kind === "trade");
+  const r = d.rules;
+  const wins = trades.filter((t) => t.pnl > 0).length;
+  if (trades.length) {
+    const together = trades.some((t) => t.loggedTogether);
+    const when = together ? "" : trades.length === 1 ? ` at ${time(trades[0].at)}` : ` between ${time(trades[0].at)} and ${time(trades[trades.length - 1].at)}`;
+    const won = trades.length === 1 ? "" : `: ${wins} won, ${d.losses} lost`;
+    add("plain", `You took ${many(trades.length, "trade")}${when}${won}.`);
+  } else add("plain", "You took no trades.");
+  if (d.urgesCaught) add("good", `You caught ${many(d.urgesCaught, "urge")} with the Ego Check and didn't click.`);
+
+  const hijacked = trades.filter((t) => t.hijack && t.hijack !== "none");
+  for (const h of HIJACKS) {
+    const mine = hijacked.filter((t) => t.hijack === h);
+    if (!mine.length) continue;
+    const outside = mine.filter((t) => t.planned === false).length;
+    const which = mine.length === 1 && !mine[0].loggedTogether ? ` at ${time(mine[0].at)}` : "";
+    const plan = outside === mine.length ? ", outside your plan" : outside ? `, ${outside} outside your plan` : "";
+    const got = sum(mine);
+    const made = showMoney ? ` ${mine.length === 1 ? "It" : "Together they"} ${got === 0 ? "broke even" : `${got < 0 ? "lost" : "made"} ${money(Math.abs(got), currency)}`}.` : "";
+    add("bad", `The ${h} took ${many(mine.length, "trade")}${which}${plan}.${made}`);
+  }
+  const looseUnplanned = trades.filter((t) => t.planned === false && (!t.hijack || t.hijack === "none")).length;
+  if (looseUnplanned) add("bad", `${many(looseUnplanned, "trade")} ${looseUnplanned === 1 ? "was" : "were"} outside your plan.`);
+  if (trades.length && r.plan.status === "kept") add("good", trades.length === 1 ? "It was in your plan." : "Every one was in your plan.");
+
+  if (r.cooldown.status === "broken") {
+    const early = trades.filter((t) => d.offWhy.get(t.id)?.includes("cooldown"));
+    const m = Math.floor(Math.min(...early.map((t) => t.minsAfterLoss)));
+    add("bad", early.length === 1 ? `You were back ${many(m, "minute")} after a loss. Your cooldown is ${cooldownMin}.`
+      : `You came back too soon after a loss ${many(early.length, "time")}, once after ${many(m, "minute")}. Your cooldown is ${cooldownMin}.`);
+  } else if (r.cooldown.status === "kept") add("good", `After a loss, you stayed away for your ${cooldownMin}-minute cooldown.`);
+  else if (r.cooldown.status === "unknown") add("plain", "Some trades were logged together, so the cooldown couldn't be judged. Tap a trade below to set its real time.");
+
+  if (r.stop.status === "broken") add("bad", `You hit ${many(lossStop, "loss", "losses")} in a row and took ${many(r.stop.count, "more trade", "more trades")}.`);
+  else if (r.stop.status === "kept") add("good", `You hit ${many(lossStop, "loss", "losses")} in a row and stopped.`);
+  if (r.size.status === "broken") add("bad", r.size.count === 1 ? "You sized up after a loss." : `You sized up after a loss ${r.size.count} times.`);
+  const skips = list.filter((x) => x.kind === "skip").length;
+  if (skips) add("plain", `You let ${many(skips, "valid setup")} pass.`);
+  if (showMoney && d.brokenIds.length && d.brokenIds.length < trades.length) {
+    add("plain", `Off-system trades: ${cash(d.offNet)}. Everything else: ${cash(d.net - d.offNet)}.`);
+  }
+  for (const t of list.filter((x) => x.note).slice(0, 2)) add("plain", `You wrote: “${t.note}”`);
+  return out;
 }

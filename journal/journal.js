@@ -14,7 +14,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 import {
   HIJACKS, addDays, annotate, dayStart, headline, lossStreakToday, minutesSinceLastLoss, money, summarize, toCsv, weekStart, weeklySeries,
-  RULES, dayKey, monthSummary, scoreDay, scoreDays
+  dayBullets, dayKey, monthSummary, scoreDay, scoreDays, shortMoney
 } from "./calc.js";
 
 // Offline shell + "Add to home screen" (scope: /journal/ only). ?nosw skips it while testing.
@@ -79,7 +79,7 @@ const WEEKS_BACK = 8;
 // ---------- state ----------
 const S = {
   user: null, profile: null, entries: [], view: "loading", tab: "today", weekOffset: 0,
-  monthOffset: 0, dayPick: null, older: [], base: null, loadedFrom: null, loadingOlder: false, monthError: false,
+  monthOffset: 0, dayPick: null, older: [], base: null, loadedFrom: null, loadingOlder: false, monthError: false, monthOpened: 0,
   unsubProfile: null, unsubTrades: null, timer: null,
   log: { sign: null, plan: null, hijack: null, size: null, rule: null, startedAt: 0 },
   check: { answers: {}, timer: null, left: 16 }, installEvent: null,
@@ -406,7 +406,7 @@ function setTab(tab) {
 const TABS = ["today", "week", "month"];
 $("tab-today").addEventListener("click", () => setTab("today"));
 $("tab-week").addEventListener("click", () => { S.weekOffset = 0; setTab("week"); });
-$("tab-month").addEventListener("click", () => { S.monthOffset = 0; S.dayPick = null; S.monthError = false; setTab("month"); });
+$("tab-month").addEventListener("click", () => { goMonth(0); setTab("month"); });
 
 // P&L as the trader sees it while trading (Performer hides it; the weekly report always shows it).
 const live = (v, opts) => (S.profile.hidePnl ? "Hidden" : money(v, cur(), opts));
@@ -974,129 +974,223 @@ async function loadBackTo(from) {
 }
 window.addEventListener("online", () => { S.monthError = false; dropOlder(); if (S.tab === "month") renderAll(); });
 
-const LEVEL = {
-  held: { name: "Held under pressure", say: "rules held under pressure" },
-  kept: { name: "Rules kept", say: "rules kept" },
-  lapse: { name: "One lapse", say: "one lapse" },
-  spiral: { name: "Spiral", say: "spiral" }
-};
-const RULE_NAME = { plan: "Trading outside the plan", hijack: "A hijack took over", cooldown: "The cooldown", stop: "Stopping after losses", size: "Sizing up after a loss" };
+const RULE_NAME = { plan: "trading outside the plan", hijack: "a hijack taking the trade", cooldown: "coming back before the cooldown ended", stop: "trading on after the stop", size: "sizing up after a loss" };
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-function dayStory(d) {
-  if (d.level === "held") return d.losses
-    ? "You took a loss and broke nothing. That's a good day, whatever the money says."
-    : `You caught ${d.urgesCaught === 1 ? "an urge" : `${d.urgesCaught} urges`} before the click${d.trades ? "" : " and stayed out"}.`;
-  if (d.level === "kept") return "Every trade was yours, and no loss tested you.";
-  if (d.net > 0) return "You broke a rule and got paid. This is the dangerous kind of day: it teaches the wrong lesson.";
-  return d.level === "lapse" ? "Small on its own. What you do on the next day decides what it becomes."
-    : "The first lapse is small. What came after it is the expensive part.";
+// A broken rule looks broken: cracks, drawn from the date so a day always breaks the same way.
+// n 1 = one hairline, 2 = a proper break, 3 = shattered. It also tells the two colours apart without colour.
+function cracks(key, n, w, h) {
+  let s = [...key].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+  const cx = w * (w > 100 ? 0.7 + rnd() * 0.14 : 0.5 + rnd() * 0.22), cy = h * (0.2 + rnd() * 0.16);
+  const rays = n === 1 ? 2 : n === 2 ? 4 : 6;
+  const reach = Math.hypot(w, h);
+  const start = rnd() * Math.PI;
+  const lines = [], ring = [];
+  const fine = w > 100, steps = fine ? 16 : 6;
+  for (let i = 0; i < rays; i++) {
+    const dir = start + (i / rays) * Math.PI * 2 + (rnd() - 0.5) * 0.5;
+    let x = cx, y = cy, d = `M${x.toFixed(1)} ${y.toFixed(1)}`;
+    for (let k = 1; k <= steps; k++) {
+      const a = dir + (rnd() - 0.5) * (fine ? 1.5 : 1.1), step = reach / (steps + 1) * (0.6 + rnd() * 0.8);
+      x += Math.cos(a) * step; y += Math.sin(a) * step;
+      d += `L${x.toFixed(1)} ${y.toFixed(1)}`;
+      if (k === (fine ? 2 : 1)) ring.push([x, y]);
+      if (fine ? k % 4 === 2 && rnd() < 0.8 : k === 2 && n > 1 && rnd() < 0.7) { // a splinter
+        const side = rnd() < 0.5 ? 0.9 : -0.9, bits = fine ? 4 : 1;
+        let sx = x, sy = y, sd = `M${x.toFixed(1)} ${y.toFixed(1)}`;
+        for (let q = 0; q < bits; q++) { const sa = a + side + (rnd() - 0.5) * 0.9; sx += Math.cos(sa) * step * 1.2; sy += Math.sin(sa) * step * 1.2; sd += `L${sx.toFixed(1)} ${sy.toFixed(1)}`; }
+        lines.push(sd);
+      }
+    }
+    lines.push(d);
+  }
+  if (n === 3 || (fine && n === 2)) lines.push(`M${ring.map((p) => p.map((v) => v.toFixed(1)).join(" ")).join("L")}Z`);
+  const p = (c) => lines.map((d) => `<path class="${c}" pathLength="1" d="${d}"/>`).join("");
+  return `<svg class="cracks" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${n === 3 || fine ? p("glow") : ""}${p("lit")}${p("cut")}</svg>`;
 }
-function dayRules(d) {
-  const r = d.rules, c = cooldown(), n = lossStop();
-  const who = HIJACKS.map((h) => [h, d.entries.filter((e) => e.kind === "trade" && e.hijack === h).length]).filter((x) => x[1]);
-  const text = {
-    plan: { kept: "Every trade was in your plan", broken: `${plural(r.plan.count, "trade")} outside your plan` },
-    hijack: { kept: "No hijack took a trade", broken: who.map(([h, k]) => `The ${h} took ${plural(k, "trade")}`).join(", ") },
-    cooldown: { kept: `You waited out your ${c}-minute cooldown`, broken: `${plural(r.cooldown.count, "trade")} inside your ${c}-minute cooldown`,
-      unknown: "Cooldown not judged: these trades were logged together. Tap one to set its real time." },
-    stop: { kept: `You stopped after ${plural(n, "loss", "losses")} in a row`, broken: `${plural(r.stop.count, "trade")} after ${plural(n, "loss", "losses")} in a row` },
-    size: { kept: "No sizing up after a loss", broken: `${plural(r.size.count, "trade")} sized up after a loss` }
-  };
-  const rows = RULES.filter((k) => text[k][r[k].status]).map((k) => [r[k].status, text[k][r[k].status]]);
-  if (d.urgesCaught) rows.unshift(["kept", `${plural(d.urgesCaught, "urge")} caught before the click`]);
-  const mark = { kept: ["✓", "Kept"], broken: ["✕", "Broken"], unknown: ["–", "Not judged"] };
-  return `<ul class="rules">${rows.map(([st, t]) => `<li class="${st}"><i aria-hidden="true">${mark[st][0]}</i><span><span class="sr">${mark[st][1]}: </span>${esc(t)}</span></li>`).join("")}</ul>`;
-}
+const tone = (v) => (v > 0 ? "up" : v < 0 ? "down" : "flat");
+const tile = (d) => `${d.followed ? "on" : "off"} s${d.shade}`;
+const shortDate = (k, o) => new Date(`${k}T12:00`).toLocaleDateString(undefined, o);
 
-function renderMonth() {
+// Today's money stays hidden for traders who hide P&L while trading; finished days show it, as in the Week tab.
+const moneyShown = (k) => !(S.profile.hidePnl && k === dayKey(new Date()));
+
+function monthData() {
   const now = new Date();
   const from = monthStart(now, S.monthOffset);
   const to = monthStart(from, 1);
+  const ann = annotate(allEntries(), S.profile.windowMin);
+  return { now, from, to, ann, scores: scoreDays(ann, from, to, contract()) };
+}
+
+function renderMonth() {
+  const { now, from, to, ann, scores } = monthData();
   const prevFrom = monthStart(from, -1);
   if (!S.monthError) loadBackTo(prevFrom);
   const loaded = S.loadedFrom && S.loadedFrom <= from;
+  const c = cur();
   const monthName = from.toLocaleDateString(undefined, { month: "long", ...(from.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) });
   $("mo-label").textContent = from.toLocaleDateString(undefined, { month: "long", year: "numeric" });
-  const first = S.entries.concat(S.older).reduce((m, e) => (e.at < m ? e.at : m), S.profile.createdAt?.toDate?.() || now);
+  const first = allEntries().reduce((m, e) => (e.at < m ? e.at : m), S.profile.createdAt?.toDate?.() || now);
   $("mo-prev").disabled = from <= monthStart(first);
   $("mo-next").disabled = S.monthOffset >= 0;
 
-  const ann = annotate(allEntries(), S.profile.windowMin);
-  const scores = scoreDays(ann, from, to, contract());
   const m = monthSummary(scores);
   const prev = S.loadedFrom <= prevFrom ? monthSummary(scoreDays(ann, prevFrom, from, contract())) : null;
   const todayKey = dayKey(now);
-  const judged = [...scores.values()].filter((d) => d.level).map((d) => d.key).sort();
-  if (!S.dayPick || !scores.get(S.dayPick)?.level) S.dayPick = judged.includes(todayKey) ? todayKey : judged[judged.length - 1] || null;
+  const hideToday = !moneyShown(todayKey) && scores.get(todayKey)?.trades;
+  const total = m.net - (hideToday ? scores.get(todayKey).net : 0);
 
-  // the grid: Monday first, like the weekly report
+  // Tiles light up once, from the top left, when a month is opened. Re-renders in between carry on where it was.
+  const since = performance.now() - S.monthOpened;
+  const enter = since < 1100;
+  const lead = (from.getDay() + 6) % 7;
   const cells = [];
-  for (let i = (from.getDay() + 6) % 7; i > 0; i--) cells.push("<span></span>");
-  for (let day = new Date(from); day < to; day = addDays(day, 1)) {
+  for (let i = 0; i < lead; i++) cells.push("<span></span>");
+  for (let day = new Date(from), i = lead; day < to; day = addDays(day, 1), i++) {
     const k = dayKey(day);
     const d = scores.get(k);
-    const num = day.getDate();
-    const cls = `cell${k === todayKey ? " today" : ""}${day > now ? " future" : ""}`;
-    if (!d?.level) { cells.push(`<span class="${cls}"><b>${num}</b></span>`); continue; }
-    const label = `${day.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}: ${LEVEL[d.level].say}, ${plural(d.trades, "trade")}`;
-    cells.push(`<button type="button" class="${cls} ${d.level}" data-day="${k}" aria-pressed="${k === S.dayPick}" aria-label="${esc(label)}"><b>${num}</b><i aria-hidden="true">${d.broken > 1 ? "✕✕" : d.broken ? "✕" : "✓"}</i></button>`);
+    const num = `<b>${day.getDate()}</b>`;
+    const today = k === todayKey ? " today" : "";
+    if (!d?.level) { cells.push(`<span class="tile ${day > now ? "future" : "empty"}${today}">${num}</span>`); continue; }
+    const shown = moneyShown(k);
+    const label = `${shortDate(k, { weekday: "long", day: "numeric", month: "long" })}. System ${d.followed ? "followed" : "not followed"}. ${!d.trades ? "No trades" : shown ? `P&L ${money(d.net, c, { sign: true })}` : "P&L hidden"}`;
+    const read = !d.trades ? `<i class="flat">–</i>` : !shown ? `<i class="flat">•••</i>`
+      : `<i class="${tone(d.net)}"><span class="sm">${shortMoney(d.net, c)}</span><span class="lg">${money(d.net, c, { sign: true })}</span></i>`;
+    const wait = (i % 7 + Math.floor(i / 7)) * 38;
+    cells.push(`<button type="button" class="tile ${tile(d)}${today}" data-day="${k}" aria-label="${esc(label)}" style="--d:${Math.round(wait - since)}ms">${d.followed ? "" : cracks(k, d.shade, 40, 56)}${num}${read}</button>`);
   }
-  const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart(now), i).toLocaleDateString(undefined, { weekday: "narrow" }));
-  const lead = !loaded ? (S.monthError ? `Couldn't load ${monthName}. Check your connection.` : `Loading ${monthName}…`)
-    : m.days ? `You kept your rules on ${m.kept} of ${plural(m.days, "day")}.` : `Nothing logged in ${monthName}${S.monthOffset === 0 ? " yet" : ""}.`;
-  const prevName = prevFrom.toLocaleDateString(undefined, { month: "long" });
-  const sub = !loaded ? "" : !m.days ? "Log a trade and the day gets its colour."
-    : `${prev?.days ? `${prevName}: ${prev.kept} of ${prev.days}. ` : ""}The colour is your discipline, not your P&amp;L.`;
-  const parts = [`<div class="card">
-    <div class="step-tag">01 / Discipline calendar</div>
-    <p class="lead">${lead}</p>
-    ${sub ? `<p class="section-sub">${sub}</p>` : ""}
-    <div class="cal-head" aria-hidden="true">${week.map((x) => `<span>${esc(x)}</span>`).join("")}</div>
-    <div class="cal">${cells.join("")}</div>
-    <ul class="cal-key">${["held", "kept", "lapse", "spiral"].map((l) => `<li><i class="${l}" aria-hidden="true"></i>${LEVEL[l].name}</li>`).join("")}</ul>
+  const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart(now), i).toLocaleDateString(undefined, { weekday: "short" }));
+  const parts = [`<div class="card month-card"><div class="step-tag">01 / Discipline calendar</div>`];
+  if (!loaded || !m.days) {
+    parts.push(`<p class="lead">${!loaded ? (S.monthError ? `Couldn't load ${monthName}. Check your connection.` : `Loading ${monthName}…`) : `Nothing logged in ${monthName}${S.monthOffset === 0 ? " yet" : ""}.`}</p>`);
+  } else {
+    parts.push(`<div class="mo-head"><div><p class="label">System followed</p><p class="mo-big num">${m.kept}<small> of ${plural(m.days, "day")}</small></p>
+        <p class="small faint">${prev?.days ? `${prevFrom.toLocaleDateString(undefined, { month: "long" })}: ${prev.kept} of ${prev.days}` : "your first month here"}</p></div>
+      <div><p class="label">P&amp;L</p><p class="mo-big num ${tone(total)}">${money(Math.round(total), c, { sign: true })}</p>
+        <p class="small faint">${hideToday ? "without today" : plural(m.days, "day")}</p></div></div>
+      <div class="mo-ratio" style="--r:${(m.kept / m.days).toFixed(3)}" aria-hidden="true"><i></i></div>`);
+  }
+  parts.push(`<div class="cal-head" aria-hidden="true">${week.map((x) => `<span>${esc(x)}</span>`).join("")}</div>
+    <div class="cal${enter ? " enter" : ""}">${cells.join("")}</div>
+    <div class="cal-key">
+      <div><span class="ramp" aria-hidden="true"><i class="tile on s1"></i><i class="tile on s2"></i><i class="tile on s3"></i></span><p><b>System followed</b>Stronger green: the day tested you more.</p></div>
+      <div><span class="ramp" aria-hidden="true">${[1, 2, 3].map((n) => `<i class="tile off s${n}">${cracks(`key${n}`, n, 40, 56)}</i>`).join("")}</span><p><b>System not followed</b>Stronger red: more of it broke.</p></div>
+    </div>
     <p class="small faint">Judged by your Contract: ${cooldown()} minutes off-screen after a loss, done after ${plural(lossStop(), "loss", "losses")} in a row. <button class="link small" type="button" data-act="contract">Change</button></p>
-  </div>`];
+  </div>`);
 
-  const d = S.dayPick && scores.get(S.dayPick);
-  if (d) {
-    // Today's money stays hidden for traders who hide P&L while trading; finished days show it, as in the Week tab.
-    const showPnl = d.key !== todayKey || !S.profile.hidePnl;
-    const date = new Date(`${d.key}T12:00`).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
-    parts.push(`<div class="card day-card ${d.level}" id="day-card"><div class="step-tag">${esc(date)}</div>
-      <h3>${d.net > 0 && d.broken ? "A lucky win" : LEVEL[d.level].name}</h3>
-      <p class="small soft">${dayStory(d)}</p>
-      ${dayRules(d)}
-      ${d.trades ? `<p class="small faint num" style="margin-top:12px">The money that day: ${showPnl ? money(d.net, cur(), { sign: true }) : "hidden while you trade"}</p>` : ""}
-      <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:700;font-size:13.5px">${d.entries.length === 1 ? "The entry" : `All ${d.entries.length} entries`}</summary>
-        <ul class="entries" style="margin-top:8px">${[...d.entries].reverse().map((e) => entryRow(e, showPnl)).join("")}</ul></details></div>`);
+  if (loaded && m.days) {
+    const off = m.days - m.kept;
+    const side = (cls, title, days, net) => `<div class="slab tile ${cls}">${cls.startsWith("off") && days ? cracks(`slab${from.getMonth()}`, 2, 200, 120) : ""}
+      <p class="slab-t">${title}</p><p class="slab-read ${tone(net)} num">${days ? money(Math.round(net), c, { sign: true }) : "–"}</p><p class="slab-s">${plural(days, "day")}</p></div>`;
+    const facts = [
+      m.goodLosses ? `<li><b>${plural(m.goodLosses, "good loss", "good losses")}</b>: you lost money and followed the system.</li>` : "",
+      m.luckyWins ? `<li><b>${plural(m.luckyWins, "lucky win")}</b>: you made money by breaking it. These teach the wrong lesson.</li>` : "",
+      m.mostBroken ? `<li><b>What broke most:</b> ${RULE_NAME[m.mostBroken.rule]}, on ${plural(m.mostBroken.days, "day")}.</li>` : "",
+      m.slips ? `<li><b>Back on system the next day:</b> ${m.bounced} of ${m.slips} times.</li>` : ""
+    ].join("");
+    // With today's money hidden, the split would give it away: leave the split out until the day is done.
+    parts.push(`<div class="card"><div class="step-tag">02 / The money, split by system</div>
+      ${hideToday ? `<p class="small soft">Shows again when you unhide P&amp;L, or tomorrow.</p>` : `<div class="slabs">${side("on s3", "System followed", m.kept, m.onNet)}${side("off s2", "Not followed", off, m.offNet)}</div>
+      <p class="small soft" style="margin-top:12px">${off && m.offNet > 0 && m.offNet > m.onNet
+    ? `Breaking the system paid this month. ${plural(off, "day")} ${off === 1 ? "is" : "are"} far too few to call that an edge: it's luck until hundreds of trades say otherwise.`
+    : "One month of P&amp;L is mostly luck. The left number in the header is the one you control."}</p>`}
+      ${facts ? `<ul class="facts">${facts}</ul>` : ""}</div>`);
   }
-  if (m.days) {
-    parts.push(`<div class="card"><div class="step-tag">02 / What the money hides</div>
-      <div class="stat-grid">
-        ${stat("Good losses", m.goodLosses, { sub: "days you lost money and kept every rule" })}
-        ${stat("Lucky wins", m.luckyWins, { red: m.luckyWins > 0, sub: "days you broke a rule and got paid" })}
-        ${stat("Back on track", m.slips ? `${m.bounced} of ${m.slips}` : "–", { sub: m.slips ? "off days followed by a day by the rules" : "no off day to recover from yet" })}
-        ${stat("Most broken", m.mostBroken ? plural(m.mostBroken.days, "day") : "–", { red: !!m.mostBroken, sub: m.mostBroken ? RULE_NAME[m.mostBroken.rule] : "no rule broken this month" })}
-      </div></div>`);
-  }
+  const had = $("month-body").contains(document.activeElement) ? document.activeElement.dataset.day : null;
   $("month-body").innerHTML = parts.join("");
+  if (had) focusTile(had); // a sync redraw must not drop the keyboard's place
+  if ($("d-day").open) renderDay(scores);
+}
+
+// The session as a line: running P&L, trade by trade. Off-system trades glow red on it.
+function sessionLine(d) {
+  const trades = d.entries.filter((e) => e.kind === "trade").sort((a, b) => a.at - b.at);
+  if (trades.length < 2) return "";
+  const W = 340, H = 150, L = 16, R = 18, T = 24, B = 44;
+  let run = 0;
+  const vals = [0, ...trades.map((t) => (run += t.pnl))];
+  const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
+  const X = (i) => L + (i / (vals.length - 1)) * (W - L - R);
+  const Y = (v) => T + (1 - (v - lo) / span) * (H - T - B);
+  const pts = vals.map((v, i) => `${X(i).toFixed(1)} ${Y(v).toFixed(1)}`);
+  const zero = Y(0).toFixed(1);
+  const few = trades.length <= 6, together = trades.some((t) => t.loggedTogether);
+  const segs = trades.map((t, i) => `<path class="seg ${t.pnl < 0 ? "down" : "up"}" pathLength="1" style="--i:${i}" d="M${pts[i]}L${pts[i + 1]}"/>`).join("");
+  const nodes = trades.map((t, i) => {
+    const x = X(i + 1), y = Y(vals[i + 1]), off = d.offWhy.has(t.id), above = t.pnl >= 0;
+    const tm = t.at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+    return `<g class="node${off ? " off" : ""}" style="--i:${i}">${off ? `<circle class="halo" cx="${x}" cy="${y}" r="13"/>` : ""}<circle class="dot" cx="${x}" cy="${y}" r="${off ? 6 : 4.5}"/>
+      ${few ? `<text class="amt ${t.pnl < 0 ? "down" : "up"}" x="${x}" y="${above ? y - 12 : y + 20}" text-anchor="${i === trades.length - 1 ? "end" : "middle"}" dx="${i === trades.length - 1 ? 10 : 0}">${shortMoney(t.pnl, cur())}</text>` : ""}
+      ${few && !together ? `<text class="tm" x="${x}" y="${H - 4}" text-anchor="${i === trades.length - 1 ? "end" : "middle"}" dx="${i === trades.length - 1 ? 10 : 0}">${tm}</text>` : ""}</g>`;
+  }).join("");
+  return `<figure class="session"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Running P&amp;L across ${plural(trades.length, "trade")}, ending at ${esc(money(d.net, cur(), { sign: true }))}">
+    <line class="zero" x1="${L}" x2="${W - R + 10}" y1="${zero}" y2="${zero}"/>${segs}${nodes}</svg>
+    <figcaption>${d.brokenIds.length ? `<i class="k-off"></i>Off-system trade` : `<i class="k-on"></i>Every trade on system`}</figcaption></figure>`;
+}
+
+function renderDay(scores = monthData().scores) {
+  const d = scores.get(S.dayPick);
+  if (!d?.level) { $("d-day").close(); return; }
+  const c = cur();
+  const shown = moneyShown(d.key);
+  const taken = HIJACKS.find((h) => d.entries.some((e) => e.kind === "trade" && e.hijack === h));
+  const bullets = dayBullets(d, { ...contract(), currency: c, showMoney: shown, time: (t) => t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) });
+  const verdict = d.followed
+    ? (d.net < 0 && shown ? "You lost money and followed the system. That's a good day." : d.losses || d.urgesCaught ? "The day tested you and the system held." : "Nothing broke today.")
+    : (d.net > 0 && shown ? "You made money by breaking the system. That's the dangerous kind of win." : d.broken === 1 ? "One break. Small, if it stays one." : "The first break is small. What followed it is the expensive part.");
+  const wasOpen = $("day-body").querySelector("details")?.open;
+  $("d-day").className = d.followed ? "is-on" : "is-off";
+  $("day-body").innerHTML = `
+    <div class="day-hero tile ${tile(d)}">
+      ${d.followed ? `<img class="carve" src="img/emblem-360.webp" alt="" width="210" height="210"><span class="sheen" aria-hidden="true"></span>` : cracks(d.key, d.shade, 420, 210)}
+      ${taken ? `<img src="${AV(taken)}" alt="${WHO[taken]}, the ${taken}" width="150" height="150">` : ""}
+      <p class="day-date">${esc(shortDate(d.key, { weekday: "long", day: "numeric", month: "long" }))}</p>
+      <h2 id="day-title">System ${d.followed ? "followed" : "<br>not followed"}</h2>
+      <p class="day-read ${!d.trades || !shown ? "flat" : tone(d.net)} num">${!d.trades ? "No trades" : shown ? money(d.net, c, { sign: true }) : "P&amp;L hidden"}</p>
+    </div>
+    <div class="day-in">
+      <p class="verdict">${verdict}</p>
+      ${shown ? sessionLine(d) : ""}
+      <h3>What you did</h3>
+      <ul class="did">${bullets.map((b, i) => `<li class="${b.tone}" style="--i:${i}">${esc(b.text).replace(/[+−]?[₹$][\d,.]*\d/g, (x) => `<span class="nw">${x}</span>`)}</li>`).join("")}</ul>
+      <details${wasOpen ? " open" : ""}><summary>${d.entries.length === 1 ? "The entry" : `All ${d.entries.length} entries`} <span class="faint">· tap one to correct it</span></summary>
+        <ul class="entries">${[...d.entries].sort((a, b) => b.at - a.at).map((e) => entryRow(e, shown)).join("")}</ul></details>
+      <button class="btn secondary" type="button" data-act="close-day" style="margin-top:18px">Back to the month</button>
+    </div>`;
+}
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+function openDay(key, from) {
+  S.dayPick = key;
+  renderDay();
+  const dlg = $("d-day");
+  dlg.showModal();
+  dlg.scrollTop = 0;
+  if (calm() || !from || !dlg.animate) return;
+  // the tile you tapped grows into the day
+  const a = from.getBoundingClientRect(), b = dlg.getBoundingClientRect();
+  const dx = a.left + a.width / 2 - (b.left + b.width / 2), dy = a.top + a.height / 2 - (b.top + Math.min(b.height, 220) / 2);
+  dlg.animate([
+    { transform: `translate(${dx}px, ${dy}px) scale(${(a.width / b.width).toFixed(3)})`, opacity: 0.2, transformOrigin: "50% 110px" },
+    { transform: "none", opacity: 1, transformOrigin: "50% 110px" }
+  ], { duration: 420, easing: "cubic-bezier(.16,1,.3,1)" });
 }
 $("month-body").addEventListener("click", (ev) => {
   const cell = ev.target.closest("button[data-day]");
-  if (cell) {
-    S.dayPick = cell.dataset.day;
-    renderMonth();
-    $("month-body").querySelector(`[data-day="${S.dayPick}"]`)?.focus({ preventScroll: true });
-    const card = $("day-card"); // on a phone the day opens below the calendar: bring it into view
-    if (card && card.getBoundingClientRect().top > innerHeight - 160) card.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-    return;
-  }
-  if (ev.target.closest("[data-act='contract']")) { $("open-settings").click(); $("set-cooldown").focus(); return; }
+  if (cell) { openDay(cell.dataset.day, cell); return; }
+  if (ev.target.closest("[data-act='contract']")) { $("open-settings").click(); $("set-cooldown").focus(); }
+});
+$("d-day").addEventListener("click", (ev) => {
+  if (ev.target === $("d-day") || ev.target.closest("[data-act='close-day']")) { $("d-day").close(); return; }
   openEditFromClick(ev);
 });
-$("mo-prev").addEventListener("click", () => { S.monthOffset -= 1; S.dayPick = null; S.monthError = false; renderMonth(); });
-$("mo-next").addEventListener("click", () => { S.monthOffset = Math.min(0, S.monthOffset + 1); S.dayPick = null; renderMonth(); });
+$("d-day").addEventListener("close", () => focusTile(S.dayPick));
+function focusTile(key) { $("month-body").querySelector(`[data-day="${key}"]`)?.focus({ preventScroll: true }); }
+function goMonth(offset) { S.monthOffset = Math.min(0, offset); S.monthError = false; S.monthOpened = performance.now(); }
+$("mo-prev").addEventListener("click", () => { goMonth(S.monthOffset - 1); renderMonth(); });
+$("mo-next").addEventListener("click", () => { goMonth(S.monthOffset + 1); renderMonth(); });
 
 // ---------- edit / delete an entry ----------
 function toLocalInput(d) {
