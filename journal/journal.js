@@ -977,38 +977,6 @@ window.addEventListener("online", () => { S.monthError = false; dropOlder(); if 
 const RULE_NAME = { plan: "trading outside the plan", hijack: "a hijack taking the trade", cooldown: "coming back before the cooldown ended", stop: "trading on after the stop", size: "sizing up after a loss" };
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-// A broken rule looks broken: cracks, drawn from the date so a day always breaks the same way.
-// n 1 = one hairline, 2 = a proper break, 3 = shattered. It also tells the two colours apart without colour.
-function cracks(key, n, w, h) {
-  let s = [...key].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-  const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
-  const cx = w * (w > 100 ? 0.7 + rnd() * 0.14 : 0.5 + rnd() * 0.22), cy = h * (0.2 + rnd() * 0.16);
-  const rays = n === 1 ? 2 : n === 2 ? 4 : 6;
-  const reach = Math.hypot(w, h);
-  const start = rnd() * Math.PI;
-  const lines = [], ring = [];
-  const fine = w > 100, steps = fine ? 16 : 6;
-  for (let i = 0; i < rays; i++) {
-    const dir = start + (i / rays) * Math.PI * 2 + (rnd() - 0.5) * 0.5;
-    let x = cx, y = cy, d = `M${x.toFixed(1)} ${y.toFixed(1)}`;
-    for (let k = 1; k <= steps; k++) {
-      const a = dir + (rnd() - 0.5) * (fine ? 1.5 : 1.1), step = reach / (steps + 1) * (0.6 + rnd() * 0.8);
-      x += Math.cos(a) * step; y += Math.sin(a) * step;
-      d += `L${x.toFixed(1)} ${y.toFixed(1)}`;
-      if (k === (fine ? 2 : 1)) ring.push([x, y]);
-      if (fine ? k % 4 === 2 && rnd() < 0.8 : k === 2 && n > 1 && rnd() < 0.7) { // a splinter
-        const side = rnd() < 0.5 ? 0.9 : -0.9, bits = fine ? 4 : 1;
-        let sx = x, sy = y, sd = `M${x.toFixed(1)} ${y.toFixed(1)}`;
-        for (let q = 0; q < bits; q++) { const sa = a + side + (rnd() - 0.5) * 0.9; sx += Math.cos(sa) * step * 1.2; sy += Math.sin(sa) * step * 1.2; sd += `L${sx.toFixed(1)} ${sy.toFixed(1)}`; }
-        lines.push(sd);
-      }
-    }
-    lines.push(d);
-  }
-  if (n === 3 || (fine && n === 2)) lines.push(`M${ring.map((p) => p.map((v) => v.toFixed(1)).join(" ")).join("L")}Z`);
-  const p = (c) => lines.map((d) => `<path class="${c}" pathLength="1" d="${d}"/>`).join("");
-  return `<svg class="cracks" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${n === 3 || fine ? p("glow") : ""}${p("lit")}${p("cut")}</svg>`;
-}
 const tone = (v) => (v > 0 ? "up" : v < 0 ? "down" : "flat");
 const tile = (d) => `${d.followed ? "on" : "off"} s${d.shade}`;
 const shortDate = (k, o) => new Date(`${k}T12:00`).toLocaleDateString(undefined, o);
@@ -1059,7 +1027,7 @@ function renderMonth() {
     const read = !d.trades ? `<i class="flat">–</i>` : !shown ? `<i class="flat">•••</i>`
       : `<i class="${tone(d.net)}"><span class="sm">${shortMoney(d.net, c)}</span><span class="lg">${money(d.net, c, { sign: true })}</span></i>`;
     const wait = (i % 7 + Math.floor(i / 7)) * 38;
-    cells.push(`<button type="button" class="tile ${tile(d)}${today}" data-day="${k}" aria-label="${esc(label)}" style="--d:${Math.round(wait - since)}ms">${d.followed ? "" : cracks(k, d.shade, 40, 56)}${num}${read}</button>`);
+    cells.push(`<button type="button" class="tile ${tile(d)}${today}" data-day="${k}" aria-label="${esc(label)}" style="--d:${Math.round(wait - since)}ms">${num}${read}</button>`);
   }
   const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart(now), i).toLocaleDateString(undefined, { weekday: "short" }));
   const parts = [`<div class="card month-card"><div class="step-tag">01 / Discipline calendar</div>`];
@@ -1076,15 +1044,14 @@ function renderMonth() {
     <div class="cal${enter ? " enter" : ""}">${cells.join("")}</div>
     <div class="cal-key">
       <div><span class="ramp" aria-hidden="true"><i class="tile on s1"></i><i class="tile on s2"></i><i class="tile on s3"></i></span><p><b>System followed</b>Stronger green: the day tested you more.</p></div>
-      <div><span class="ramp" aria-hidden="true">${[1, 2, 3].map((n) => `<i class="tile off s${n}">${cracks(`key${n}`, n, 40, 56)}</i>`).join("")}</span><p><b>System not followed</b>Stronger red: more of it broke.</p></div>
+      <div><span class="ramp" aria-hidden="true"><i class="tile off s1"></i><i class="tile off s2"></i><i class="tile off s3"></i></span><p><b>System not followed</b>Stronger red: more of it broke.</p></div>
     </div>
     <p class="small faint">Judged by your Contract: ${cooldown()} minutes off-screen after a loss, done after ${plural(lossStop(), "loss", "losses")} in a row. <button class="link small" type="button" data-act="contract">Change</button></p>
   </div>`);
 
   if (loaded && m.days) {
     const off = m.days - m.kept;
-    const side = (cls, title, days, net) => `<div class="slab tile ${cls}">${cls.startsWith("off") && days ? cracks(`slab${from.getMonth()}`, 2, 200, 120) : ""}
-      <p class="slab-t">${title}</p><p class="slab-read ${tone(net)} num">${days ? money(Math.round(net), c, { sign: true }) : "–"}</p><p class="slab-s">${plural(days, "day")}</p></div>`;
+    const side = (cls, title, days, net) => `<div class="slab tile ${cls}"><p class="slab-t">${title}</p><p class="slab-read ${tone(net)} num">${days ? money(Math.round(net), c, { sign: true }) : "–"}</p><p class="slab-s">${plural(days, "day")}</p></div>`;
     const facts = [
       m.goodLosses ? `<li><b>${plural(m.goodLosses, "good loss", "good losses")}</b>: you lost money and followed the system.</li>` : "",
       m.luckyWins ? `<li><b>${plural(m.luckyWins, "lucky win")}</b>: you made money by breaking it. These teach the wrong lesson.</li>` : "",
@@ -1093,7 +1060,7 @@ function renderMonth() {
     ].join("");
     // With today's money hidden, the split would give it away: leave the split out until the day is done.
     parts.push(`<div class="card"><div class="step-tag">02 / The money, split by system</div>
-      ${hideToday ? `<p class="small soft">Shows again when you unhide P&amp;L, or tomorrow.</p>` : `<div class="slabs">${side("on s3", "System followed", m.kept, m.onNet)}${side("off s2", "Not followed", off, m.offNet)}</div>
+      ${hideToday ? `<p class="small soft">Shows again when you unhide P&amp;L, or tomorrow.</p>` : `<div class="slabs">${side("on s3", "System followed", m.kept, m.onNet)}${side("off s3", "Not followed", off, m.offNet)}</div>
       <p class="small soft" style="margin-top:12px">${off && m.offNet > 0 && m.offNet > m.onNet
     ? `Breaking the system paid this month. ${plural(off, "day")} ${off === 1 ? "is" : "are"} far too few to call that an edge: it's luck until hundreds of trades say otherwise.`
     : "One month of P&amp;L is mostly luck. The left number in the header is the one you control."}</p>`}
@@ -1105,7 +1072,7 @@ function renderMonth() {
   if ($("d-day").open) renderDay(scores);
 }
 
-// The session as a line: running P&L, trade by trade. Off-system trades glow red on it.
+// The session as a line: running P&L, trade by trade. Off-system trades are marked on it.
 function sessionLine(d) {
   const trades = d.entries.filter((e) => e.kind === "trade").sort((a, b) => a.at - b.at);
   if (trades.length < 2) return "";
@@ -1145,7 +1112,7 @@ function renderDay(scores = monthData().scores) {
   $("d-day").className = d.followed ? "is-on" : "is-off";
   $("day-body").innerHTML = `
     <div class="day-hero tile ${tile(d)}">
-      ${d.followed ? `<img class="carve" src="img/emblem-360.webp" alt="" width="210" height="210"><span class="sheen" aria-hidden="true"></span>` : cracks(d.key, d.shade, 420, 210)}
+      ${d.followed ? `<img class="carve" src="img/emblem-360.webp" alt="" width="210" height="210"><span class="sheen" aria-hidden="true"></span>` : ""}
       ${taken ? `<img src="${AV(taken)}" alt="${WHO[taken]}, the ${taken}" width="150" height="150">` : ""}
       <p class="day-date">${esc(shortDate(d.key, { weekday: "long", day: "numeric", month: "long" }))}</p>
       <h2 id="day-title">System ${d.followed ? "followed" : "<br>not followed"}</h2>
