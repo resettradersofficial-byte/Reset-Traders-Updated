@@ -68,6 +68,7 @@
     <nav class="tabs" role="tablist" aria-label="Journal" id="tabs" hidden>
       <button type="button" role="tab" id="tab-today" aria-controls="p-today" aria-selected="true">Today</button>
       <button type="button" role="tab" id="tab-week" aria-controls="p-week" aria-selected="false">Week</button>
+      <button type="button" role="tab" id="tab-month" aria-controls="p-month" aria-selected="false">Month</button>
     </nav>
   </div>
   <div class="head-meta">
@@ -231,6 +232,15 @@
         <button class="icon-btn" id="wk-next" type="button" aria-label="Next week">&#8250;</button>
       </div>
       <div id="week-body"></div>
+    </div>
+
+    <div id="p-month" role="tabpanel" aria-labelledby="tab-month" hidden>
+      <div class="weeknav">
+        <button class="icon-btn" id="mo-prev" type="button" aria-label="Previous month">&#8249;</button>
+        <span id="mo-label"></span>
+        <button class="icon-btn" id="mo-next" type="button" aria-label="Next month">&#8250;</button>
+      </div>
+      <div id="month-body"></div>
     </div>
   </section>
 

@@ -37,15 +37,25 @@ export function annotate(entries, windowMin) {
   const win = windowMin * MIN;
   const sorted = [...entries].sort((a, b) => a.at - b.at);
   let lastLoss = null;
+  let prevTrade = null, batch = 0, lossBatch = -1;
   return sorted.map((e) => {
-    const out = { ...e, afterLoss: false, minsAfterLoss: null };
+    const out = { ...e, afterLoss: false, minsAfterLoss: null, loggedTogether: false };
     if (e.kind !== "trade") return out;
+    // Trades entered back to back (under 2 minutes apart) were probably logged in one go after the session.
+    // Their times say when they were typed, not traded, so the cooldown can't be judged between them.
+    if (!prevTrade || e.at - prevTrade >= 2 * MIN) batch++;
+    prevTrade = e.at;
+    out.loggedTogether = !!lastLoss && lossBatch === batch;
     // minutes since the last loss, so the course's cooldown can be checked apart from the measuring window
     if (lastLoss && e.at - lastLoss >= 0) out.minsAfterLoss = (e.at - lastLoss) / MIN;
     if (lastLoss && e.at - lastLoss >= 0 && e.at - lastLoss <= win) out.afterLoss = true;
-    if (e.pnl < 0) lastLoss = e.at;
+    if (e.pnl < 0) { lastLoss = e.at; lossBatch = batch; }
     return out;
   });
+}
+
+function insideCooldown(e, cooldownMin) {
+  return e.minsAfterLoss != null && !e.loggedTogether && e.minsAfterLoss < cooldownMin;
 }
 
 function sum(list) {
@@ -95,7 +105,7 @@ export function summarize(annotated, from, to, { cooldownMin = 10 } = {}) {
     ruleNoCount: ruleNo.length, ruleNoNet: sum(ruleNo),
     biggerAfterLoss: tilt.filter((e) => e.size === "bigger").length,
     // "Cooldown respected?" from the course's Process Score: trades taken before the cooldown ended.
-    cooldownBroken: taken.filter((e) => e.minsAfterLoss != null && e.minsAfterLoss < cooldownMin).length,
+    cooldownBroken: taken.filter((e) => insideCooldown(e, cooldownMin)).length,
     byHijack,
     top: byHijack[0] || null         // the hijack that cost the most (or was tagged most)
   };
@@ -185,4 +195,106 @@ export function lossStreakToday(entries, now) {
   let n = 0;
   for (let i = today.length - 1; i >= 0 && today[i].pnl < 0; i--) n++;
   return n;
+}
+
+// ---------- the discipline calendar ----------
+// Colours a day by the rules, never by the money. From the course (3.3, Process Score): "A day of 5/5 with a
+// $400 loss is a good day. A day of 1/5 with a $400 win is a bad day, and the win is the more dangerous."
+// Everything comes from what is already logged, so there is nothing extra to fill in. The course's
+// "Stop in the order?" is not logged, so it is not judged here.
+
+export function dayKey(date) {
+  const d = new Date(date);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+export const RULES = ["plan", "hijack", "cooldown", "stop", "size"];
+
+// One day's trades and checks -> how the rules held.
+// level: "held"   no rule broken on a day that tested you (a loss, or an urge you caught)
+//        "kept"   no rule broken
+//        "lapse"  one trade broke a rule
+//        "spiral" two or more trades did
+//        null     nothing to judge (no trades and no urge caught)
+// It counts decisions, not rules: one revenge trade is one lapse even when it breaks three rules at once, and
+// calmly trading on after the stop is one lapse however many planned trades follow.
+// rules[x]: { status: "kept" | "broken" | "na" (never came up) | "unknown" (not logged), count }
+export function scoreDay(dayEntries, { cooldownMin = 10, lossStop = 2 } = {}) {
+  const list = [...dayEntries].sort((a, b) => a.at - b.at);
+  const trades = list.filter((e) => e.kind === "trade");
+  const urgesCaught = list.filter((e) => e.kind === "check" && e.outcome === "skip").length;
+  const hits = { plan: 0, hijack: 0, cooldown: 0, stop: 0, size: 0 };
+  let cooldownJudged = 0, cooldownUnsure = 0, stopReached = false, sizeJudged = 0, sizeUnsure = 0;
+  let streak = 0, broken = 0, tradedOn = false, prevLoss = false;
+  const brokenIds = [];
+  for (const t of trades) {
+    const why = [];
+    if (t.planned === false) why.push("plan");
+    if (t.hijack && t.hijack !== "none") why.push("hijack");
+    if (t.minsAfterLoss != null) {
+      if (t.loggedTogether) cooldownUnsure++;
+      else { cooldownJudged++; if (insideCooldown(t, cooldownMin)) why.push("cooldown"); }
+    }
+    if (stopReached) why.push("stop");
+    if (prevLoss) {
+      if (t.size) { sizeJudged++; if (t.size === "bigger") why.push("size"); } else sizeUnsure++;
+    }
+    for (const r of why) hits[r]++;
+    if (why.length) brokenIds.push(t.id);
+    if (why.some((r) => r !== "stop")) broken++;
+    else if (why.length) tradedOn = true;
+    prevLoss = t.pnl < 0;
+    streak = t.pnl < 0 ? streak + 1 : 0;
+    if (streak >= lossStop) stopReached = true; // done for the day: a later win doesn't reopen it
+  }
+  if (tradedOn) broken++;
+  const losses = trades.filter((t) => t.pnl < 0).length;
+  const status = (r, judged, unsure) => ({ status: hits[r] ? "broken" : unsure ? "unknown" : judged ? "kept" : "na", count: hits[r] });
+  let level = null;
+  if (trades.length || urgesCaught) {
+    level = broken >= 2 ? "spiral" : broken === 1 ? "lapse" : losses || urgesCaught ? "held" : "kept";
+  }
+  return {
+    level, trades: trades.length, broken, brokenIds, losses, urgesCaught, net: sum(trades),
+    rules: {
+      plan: status("plan", trades.length), hijack: status("hijack", trades.length),
+      cooldown: status("cooldown", cooldownJudged, cooldownUnsure), stop: status("stop", stopReached),
+      size: status("size", sizeJudged, sizeUnsure)
+    }
+  };
+}
+
+// Every day in [from, to) that has something to show, keyed "YYYY-MM-DD".
+export function scoreDays(annotated, from, to, contract) {
+  const byDay = new Map();
+  for (const e of annotated) {
+    if (e.at < from || e.at >= to) continue;
+    const k = dayKey(e.at);
+    if (!byDay.has(k)) byDay.set(k, []);
+    byDay.get(k).push(e);
+  }
+  const out = new Map();
+  for (const [k, list] of byDay) out.set(k, { key: k, entries: list, ...scoreDay(list, contract) });
+  return out;
+}
+
+// The month in numbers. goodLosses and luckyWins are the course's 3.3 assignment, counted for you.
+export function monthSummary(scores) {
+  const days = [...scores.values()].filter((d) => d.level).sort((a, b) => (a.key < b.key ? -1 : 1));
+  const ok = (d) => d.level === "held" || d.level === "kept";
+  const kept = days.filter(ok);
+  const off = days.filter((d) => !ok(d));
+  const daysBroken = RULES.map((r) => ({ rule: r, days: days.filter((d) => d.rules[r].status === "broken").length }))
+    .filter((r) => r.days).sort((a, b) => b.days - a.days);
+  // After a day off the rules, was the next logged day back on them?
+  let slips = 0, bounced = 0;
+  days.forEach((d, i) => { if (!ok(d) && days[i + 1]) { slips++; if (ok(days[i + 1])) bounced++; } });
+  return {
+    days: days.length, kept: kept.length, held: days.filter((d) => d.level === "held").length,
+    lapses: days.filter((d) => d.level === "lapse").length, spirals: days.filter((d) => d.level === "spiral").length,
+    goodLosses: kept.filter((d) => d.net < 0).length,   // lost money, kept every rule
+    luckyWins: off.filter((d) => d.net > 0).length,     // made money, broke a rule
+    mostBroken: daysBroken[0] || null, slips, bounced
+  };
 }

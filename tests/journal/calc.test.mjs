@@ -1,7 +1,7 @@
 // Journal Pro maths. Run from repo root: node --test tests/journal/calc.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { annotate, summarize, weekStart, minutesSinceLastLoss, money, headline, toCsv, weeklySeries, lossStreakToday } from "../../journal/calc.js";
+import { annotate, summarize, weekStart, minutesSinceLastLoss, money, headline, toCsv, weeklySeries, lossStreakToday, dayKey, scoreDay, scoreDays, monthSummary } from "../../journal/calc.js";
 
 const at = (h, m = 0, day = 17) => new Date(2026, 10, day, h, m); // Tue 17 Nov 2026
 const T = (h, m, pnl, hijack = "none", planned = true, note) => ({ kind: "trade", at: at(h, m), pnl, hijack, planned, note });
@@ -133,4 +133,81 @@ test("losses in a row today", () => {
   assert.equal(lossStreakToday([T(9, 0, -100), T(10, 0, 50)], now), 0);
   assert.equal(lossStreakToday([{ ...T(9, 0, -100), at: new Date(2026, 10, 16, 15) }, T(9, 30, -10)], now), 1); // yesterday does not count
   assert.equal(lossStreakToday([], now), 0);
+});
+
+// ---------- discipline calendar ----------
+const score = (list, contract) => scoreDay(annotate(list.map((e, i) => ({ id: "t" + i, ...e })), 30), contract);
+
+test("calendar: the course's own example. A losing day by the rules is good, a lucky win is not", () => {
+  const goodLoss = score([T(10, 0, -400)]);
+  assert.equal(goodLoss.level, "held");
+  const luckyWin = score([T(10, 0, 400, "Rusher", false)]);
+  assert.equal(luckyWin.level, "lapse");
+  const m = monthSummary(new Map([["a", { key: "2026-11-16", ...goodLoss }], ["b", { key: "2026-11-17", ...luckyWin }]]));
+  assert.equal(m.goodLosses, 1);
+  assert.equal(m.luckyWins, 1);
+  assert.equal(m.kept, 1);
+});
+
+test("calendar: four levels, and nothing at all is not a good day", () => {
+  assert.equal(score([T(10, 0, 400)]).level, "kept");
+  assert.equal(score([T(10, 0, 400), T(11, 0, 100, "none", false)]).level, "lapse");
+  assert.equal(score([T(10, 0, 400, "Rusher"), T(12, 0, 100, "none", false)]).level, "spiral");
+  assert.equal(score([]).level, null);
+  assert.equal(score([{ kind: "check", at: at(10), hijack: "Rusher", outcome: "skip" }]).level, "held"); // caught the urge, stayed out
+  assert.equal(score([{ kind: "check", at: at(10), hijack: "Rusher", outcome: "take" }]).level, null);
+  assert.equal(score([{ kind: "skip", at: at(10), hijack: "Intellectualizer" }]).level, null);
+});
+
+test("calendar: one revenge trade is one lapse even when it breaks three rules", () => {
+  const d = score([T(10, 0, -400), { ...T(10, 5, -200, "Competitor", false), size: "bigger" }], { cooldownMin: 10, lossStop: 3 });
+  assert.equal(d.level, "lapse");
+  assert.deepEqual(["plan", "hijack", "cooldown", "size", "stop"].map((r) => d.rules[r].status), ["broken", "broken", "broken", "broken", "na"]);
+});
+
+test("calendar: trading on after the stop is one lapse, however many planned trades follow", () => {
+  const day = [T(9, 30, -100), T(10, 0, -100), T(11, 0, 300), T(12, 0, 300), T(13, 0, 300)];
+  const d = score(day, { cooldownMin: 10, lossStop: 2 });
+  assert.equal(d.level, "lapse");
+  assert.equal(d.rules.stop.count, 3); // a win does not reopen the day
+  assert.equal(score(day.slice(0, 2), { cooldownMin: 10, lossStop: 2 }).rules.stop.status, "kept"); // stopped
+  assert.equal(score(day, { cooldownMin: 10, lossStop: 3 }).level, "held");
+  assert.equal(score([...day.slice(0, 2), T(11, 0, 50, "Rusher", false), T(12, 0, 50)], { cooldownMin: 10, lossStop: 2 }).level, "spiral");
+});
+
+test("calendar: the cooldown follows the trader's Contract", () => {
+  const day = [T(10, 0, -100), T(10, 12, 200)];
+  assert.equal(score(day, { cooldownMin: 10, lossStop: 2 }).level, "held");
+  assert.equal(score(day, { cooldownMin: 15, lossStop: 2 }).level, "lapse");
+});
+
+test("calendar: a day logged in one go after the close is not painted red", () => {
+  const typed = (sec, pnl) => ({ ...T(15, 35, pnl), at: new Date(2026, 10, 17, 15, 35, sec) });
+  const d = score([typed(0, -400), typed(40, 200), typed(85, -100), typed(130, 300)]);
+  assert.equal(d.level, "held");
+  assert.equal(d.rules.cooldown.status, "unknown");
+  const mixed = score([T(10, 0, -400), T(11, 0, -100), typed(0, 300), typed(30, -200), typed(60, 100)], { cooldownMin: 10, lossStop: 5 });
+  assert.equal(mixed.rules.cooldown.status, "unknown"); // one gap was judged fine, one could not be: do not claim it was kept
+  const s = summarize(annotate([typed(0, -400), typed(40, 200)], 30), new Date(2026, 10, 16), new Date(2026, 10, 23), { cooldownMin: 10 });
+  assert.equal(s.cooldownBroken, 0); // the Week tab agrees with the calendar
+  assert.equal(score([T(10, 0, -400), T(10, 2, 200)]).level, "lapse"); // two minutes apart is judged
+});
+
+test("calendar: size is only judged straight after a loss, and only when it was logged", () => {
+  assert.equal(score([T(10, 0, -100), T(11, 0, 100)]).rules.size.status, "unknown");
+  assert.equal(score([T(10, 0, -100), { ...T(11, 0, 100), size: "same" }]).rules.size.status, "kept");
+  assert.equal(score([T(10, 0, 100), { ...T(11, 0, 100), size: "bigger" }]).rules.size.status, "na");
+});
+
+test("calendar: days are split by local date, and the month counts bounce-backs", () => {
+  assert.equal(dayKey(new Date(2026, 0, 3, 23, 59)), "2026-01-03");
+  const on = (day, pnl, hijack = "none", planned = true) => ({ ...T(10, 0, pnl, hijack, planned), at: new Date(2026, 10, day, 10) });
+  const days = scoreDays(annotate([on(16, 100), on(17, 50, "Rusher", false), on(18, -20), on(19, 10, "Rusher", false), on(20, -9, "Rusher", false), on(30, 5)], 30),
+    new Date(2026, 10, 1), new Date(2026, 10, 30));
+  assert.deepEqual([...days.keys()], ["2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20"]);
+  const m = monthSummary(days);
+  assert.deepEqual([m.days, m.kept, m.held, m.lapses, m.spirals], [5, 2, 1, 3, 0]);
+  assert.deepEqual([m.slips, m.bounced], [2, 1]); // 17 -> 18 back on, 19 -> 20 not; the 20th has no next day yet
+  assert.equal(m.mostBroken.days, 3);
+  assert.equal(monthSummary(new Map()).days, 0);
 });

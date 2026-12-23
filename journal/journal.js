@@ -13,7 +13,8 @@ import {
   query, serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 import {
-  HIJACKS, addDays, annotate, dayStart, headline, lossStreakToday, minutesSinceLastLoss, money, summarize, toCsv, weekStart, weeklySeries
+  HIJACKS, addDays, annotate, dayStart, headline, lossStreakToday, minutesSinceLastLoss, money, summarize, toCsv, weekStart, weeklySeries,
+  RULES, dayKey, monthSummary, scoreDay, scoreDays
 } from "./calc.js";
 
 // Offline shell + "Add to home screen" (scope: /journal/ only). ?nosw skips it while testing.
@@ -78,6 +79,7 @@ const WEEKS_BACK = 8;
 // ---------- state ----------
 const S = {
   user: null, profile: null, entries: [], view: "loading", tab: "today", weekOffset: 0,
+  monthOffset: 0, dayPick: null, older: [], base: null, loadedFrom: null, loadingOlder: false, monthError: false,
   unsubProfile: null, unsubTrades: null, timer: null,
   log: { sign: null, plan: null, hijack: null, size: null, rule: null, startedAt: 0 },
   check: { answers: {}, timer: null, left: 16 }, installEvent: null,
@@ -233,6 +235,7 @@ $("verify-resend").addEventListener("click", async () => {
 function stopListeners() {
   S.unsubProfile?.(); S.unsubProfile = null;
   S.unsubTrades?.(); S.unsubTrades = null;
+  S.base = null; dropOlder(); S.monthOffset = 0; S.dayPick = null;
   clearInterval(S.timer); S.timer = null;
 }
 
@@ -365,6 +368,7 @@ function openApp() {
   if (!S.unsubTrades) {
     const since = addDays(weekStart(new Date()), -7 * WEEKS_BACK);
     const q = query(tradesCol(), where("at", ">=", Timestamp.fromDate(since)), orderBy("at", "desc"));
+    S.base = since; S.loadedFrom = since;
     S.unsubTrades = onSnapshot(q, { includeMetadataChanges: true }, (snap) => {
       S.entries = snap.docs.map(fromDoc);
       setSync(snap.metadata.hasPendingWrites || snap.metadata.fromCache ? "pending" : "synced");
@@ -388,19 +392,21 @@ function fromDoc(d) {
 function renderAll() {
   if (S.view !== "app" || !S.profile) return;
   for (const el of document.querySelectorAll(".cur-sym")) el.textContent = cur() === "INR" ? "₹" : "$";
-  if (S.tab === "today") renderToday(); else renderWeek();
+  if (S.tab === "today") renderToday(); else if (S.tab === "week") renderWeek(); else renderMonth();
 }
 
 function setTab(tab) {
   S.tab = tab;
-  $("tab-today").setAttribute("aria-selected", String(tab === "today"));
-  $("tab-week").setAttribute("aria-selected", String(tab === "week"));
-  $("p-today").hidden = tab !== "today";
-  $("p-week").hidden = tab !== "week";
+  for (const t of TABS) {
+    $(`tab-${t}`).setAttribute("aria-selected", String(tab === t));
+    $(`p-${t}`).hidden = tab !== t;
+  }
   renderAll();
 }
+const TABS = ["today", "week", "month"];
 $("tab-today").addEventListener("click", () => setTab("today"));
 $("tab-week").addEventListener("click", () => { S.weekOffset = 0; setTab("week"); });
+$("tab-month").addEventListener("click", () => { S.monthOffset = 0; S.dayPick = null; S.monthError = false; setTab("month"); });
 
 // P&L as the trader sees it while trading (Performer hides it; the weekly report always shows it).
 const live = (v, opts) => (S.profile.hidePnl ? "Hidden" : money(v, cur(), opts));
@@ -430,7 +436,8 @@ function renderWatch() {
   const inCool = m != null && m < c;           // the Contract cooldown: off-screen
   const inWin = m != null && m <= w;           // the Tilt Tax measuring window (wider)
   const streak = lossStreakToday(S.entries, now);
-  const done = streak >= lossStop();
+  // Done means done: a win after the stop doesn't reopen the day (the Month tab judges it the same way).
+  const done = scoreDay(S.entries.filter((e) => e.at >= dayStart(now) && e.at <= now), contract()).rules.stop.status !== "na";
   const known = HIJACKS.includes(h);
   const tag = `<div class="step-tag">${known ? `Your hijack · ${h}` : "Your hijack"}</div>`;
   const today = dayStart(now);
@@ -444,7 +451,7 @@ function renderWatch() {
   const extras = [];
   let head, sub;
   if (done) {
-    head = `<span class="red-word">${streak} losses in a row.</span> Done for today.`;
+    head = `<span class="red-word">${plural(Math.max(streak, lossStop()), "loss", "losses")} in a row.</span> Done for today.`;
     sub = `Your Contract says stop after ${lossStop()} in a row. Close the platform, log what's left, and finish compliant, not even.`;
   } else if (h === "Rusher" || h === "Competitor") {
     if (inCool) {
@@ -698,6 +705,8 @@ $("log-form").addEventListener("submit", (ev) => {
   const pnl = (S.log.sign || 1) * amt;
   const m = minutesSinceLastLoss(S.entries, at);
   const inWin = m != null && m <= S.profile.windowMin;
+  const lastTrade = S.entries.reduce((l, e) => (e.kind === "trade" && e.at <= at && (!l || e.at > l) ? e.at : l), null);
+  const together = !!lastTrade && at - lastTrade < 2 * 60000; // same rule as the calendar: typed in one go, times unknown
   const inCool = m != null && m < cooldown();
   const data = {
     kind: "trade", at: Timestamp.fromDate(at), pnl: pnl === 0 ? 0 : pnl, planned: S.log.plan === "yes", hijack: S.log.hijack,
@@ -711,7 +720,7 @@ $("log-form").addEventListener("submit", (ev) => {
   setDoc(ref, data).catch((e) => toast(writeError(e)));
   touchLastLog();
   const secs = S.log.startedAt ? Math.max(1, Math.round((Date.now() - S.log.startedAt) / 1000)) : null;
-  const extra = inCool ? ` That was inside your ${cooldown()}-minute cooldown.` : inWin ? " It counts toward Tilt Tax." : "";
+  const extra = inCool && together ? " Logging several at once? Tap each one to set its real time." : inCool ? ` That was inside your ${cooldown()}-minute cooldown.` : inWin ? " It counts toward Tilt Tax." : "";
   toast(`${secs && secs < 600 ? `Logged in ${secs} s.` : "Logged."}${extra}`, () => deleteDoc(ref).catch(() => {}));
   resetLog();
 });
@@ -938,6 +947,157 @@ $("today-list").addEventListener("click", openEditFromClick);
 $("wk-prev").addEventListener("click", () => { S.weekOffset -= 1; renderWeek(); });
 $("wk-next").addEventListener("click", () => { S.weekOffset = Math.min(0, S.weekOffset + 1); renderWeek(); });
 
+// ---------- month: the discipline calendar ----------
+// Same boxes as a P&L calendar, coloured by the rules instead of the money (scoreDay in calc.js).
+// The live listener holds about 8 weeks; older months are fetched once, when the trader goes back to them.
+const contract = () => ({ cooldownMin: cooldown(), lossStop: lossStop() });
+const monthStart = (d, plus = 0) => new Date(d.getFullYear(), d.getMonth() + plus, 1);
+const allEntries = () => S.older.concat(S.entries);
+const findEntry = (id) => allEntries().find((x) => x.id === id);
+function dropOlder() { S.older = []; S.loadedFrom = S.base; }
+async function loadBackTo(from) {
+  if (!S.base || from >= S.loadedFrom || S.loadingOlder) return;
+  const uid = S.user.uid;
+  const to = S.loadedFrom;
+  S.loadingOlder = true;
+  try {
+    const snap = await getDocs(query(tradesCol(), where("at", ">=", Timestamp.fromDate(from)), where("at", "<", Timestamp.fromDate(to)), orderBy("at", "desc")));
+    if (S.user?.uid !== uid || S.loadedFrom !== to) return; // signed out or reset while loading
+    S.older = S.older.concat(snap.docs.map(fromDoc));
+    S.loadedFrom = from;
+  } catch (_) {
+    S.monthError = true;
+  } finally {
+    S.loadingOlder = false;
+    if (S.tab === "month") renderAll();
+  }
+}
+window.addEventListener("online", () => { S.monthError = false; dropOlder(); if (S.tab === "month") renderAll(); });
+
+const LEVEL = {
+  held: { name: "Held under pressure", say: "rules held under pressure" },
+  kept: { name: "Rules kept", say: "rules kept" },
+  lapse: { name: "One lapse", say: "one lapse" },
+  spiral: { name: "Spiral", say: "spiral" }
+};
+const RULE_NAME = { plan: "Trading outside the plan", hijack: "A hijack took over", cooldown: "The cooldown", stop: "Stopping after losses", size: "Sizing up after a loss" };
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+function dayStory(d) {
+  if (d.level === "held") return d.losses
+    ? "You took a loss and broke nothing. That's a good day, whatever the money says."
+    : `You caught ${d.urgesCaught === 1 ? "an urge" : `${d.urgesCaught} urges`} before the click${d.trades ? "" : " and stayed out"}.`;
+  if (d.level === "kept") return "Every trade was yours, and no loss tested you.";
+  if (d.net > 0) return "You broke a rule and got paid. This is the dangerous kind of day: it teaches the wrong lesson.";
+  return d.level === "lapse" ? "Small on its own. What you do on the next day decides what it becomes."
+    : "The first lapse is small. What came after it is the expensive part.";
+}
+function dayRules(d) {
+  const r = d.rules, c = cooldown(), n = lossStop();
+  const who = HIJACKS.map((h) => [h, d.entries.filter((e) => e.kind === "trade" && e.hijack === h).length]).filter((x) => x[1]);
+  const text = {
+    plan: { kept: "Every trade was in your plan", broken: `${plural(r.plan.count, "trade")} outside your plan` },
+    hijack: { kept: "No hijack took a trade", broken: who.map(([h, k]) => `The ${h} took ${plural(k, "trade")}`).join(", ") },
+    cooldown: { kept: `You waited out your ${c}-minute cooldown`, broken: `${plural(r.cooldown.count, "trade")} inside your ${c}-minute cooldown`,
+      unknown: "Cooldown not judged: these trades were logged together. Tap one to set its real time." },
+    stop: { kept: `You stopped after ${plural(n, "loss", "losses")} in a row`, broken: `${plural(r.stop.count, "trade")} after ${plural(n, "loss", "losses")} in a row` },
+    size: { kept: "No sizing up after a loss", broken: `${plural(r.size.count, "trade")} sized up after a loss` }
+  };
+  const rows = RULES.filter((k) => text[k][r[k].status]).map((k) => [r[k].status, text[k][r[k].status]]);
+  if (d.urgesCaught) rows.unshift(["kept", `${plural(d.urgesCaught, "urge")} caught before the click`]);
+  const mark = { kept: ["✓", "Kept"], broken: ["✕", "Broken"], unknown: ["–", "Not judged"] };
+  return `<ul class="rules">${rows.map(([st, t]) => `<li class="${st}"><i aria-hidden="true">${mark[st][0]}</i><span><span class="sr">${mark[st][1]}: </span>${esc(t)}</span></li>`).join("")}</ul>`;
+}
+
+function renderMonth() {
+  const now = new Date();
+  const from = monthStart(now, S.monthOffset);
+  const to = monthStart(from, 1);
+  const prevFrom = monthStart(from, -1);
+  if (!S.monthError) loadBackTo(prevFrom);
+  const loaded = S.loadedFrom && S.loadedFrom <= from;
+  const monthName = from.toLocaleDateString(undefined, { month: "long", ...(from.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) });
+  $("mo-label").textContent = from.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  const first = S.entries.concat(S.older).reduce((m, e) => (e.at < m ? e.at : m), S.profile.createdAt?.toDate?.() || now);
+  $("mo-prev").disabled = from <= monthStart(first);
+  $("mo-next").disabled = S.monthOffset >= 0;
+
+  const ann = annotate(allEntries(), S.profile.windowMin);
+  const scores = scoreDays(ann, from, to, contract());
+  const m = monthSummary(scores);
+  const prev = S.loadedFrom <= prevFrom ? monthSummary(scoreDays(ann, prevFrom, from, contract())) : null;
+  const todayKey = dayKey(now);
+  const judged = [...scores.values()].filter((d) => d.level).map((d) => d.key).sort();
+  if (!S.dayPick || !scores.get(S.dayPick)?.level) S.dayPick = judged.includes(todayKey) ? todayKey : judged[judged.length - 1] || null;
+
+  // the grid: Monday first, like the weekly report
+  const cells = [];
+  for (let i = (from.getDay() + 6) % 7; i > 0; i--) cells.push("<span></span>");
+  for (let day = new Date(from); day < to; day = addDays(day, 1)) {
+    const k = dayKey(day);
+    const d = scores.get(k);
+    const num = day.getDate();
+    const cls = `cell${k === todayKey ? " today" : ""}${day > now ? " future" : ""}`;
+    if (!d?.level) { cells.push(`<span class="${cls}"><b>${num}</b></span>`); continue; }
+    const label = `${day.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}: ${LEVEL[d.level].say}, ${plural(d.trades, "trade")}`;
+    cells.push(`<button type="button" class="${cls} ${d.level}" data-day="${k}" aria-pressed="${k === S.dayPick}" aria-label="${esc(label)}"><b>${num}</b><i aria-hidden="true">${d.broken > 1 ? "✕✕" : d.broken ? "✕" : "✓"}</i></button>`);
+  }
+  const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart(now), i).toLocaleDateString(undefined, { weekday: "narrow" }));
+  const lead = !loaded ? (S.monthError ? `Couldn't load ${monthName}. Check your connection.` : `Loading ${monthName}…`)
+    : m.days ? `You kept your rules on ${m.kept} of ${plural(m.days, "day")}.` : `Nothing logged in ${monthName}${S.monthOffset === 0 ? " yet" : ""}.`;
+  const prevName = prevFrom.toLocaleDateString(undefined, { month: "long" });
+  const sub = !loaded ? "" : !m.days ? "Log a trade and the day gets its colour."
+    : `${prev?.days ? `${prevName}: ${prev.kept} of ${prev.days}. ` : ""}The colour is your discipline, not your P&amp;L.`;
+  const parts = [`<div class="card">
+    <div class="step-tag">01 / Discipline calendar</div>
+    <p class="lead">${lead}</p>
+    ${sub ? `<p class="section-sub">${sub}</p>` : ""}
+    <div class="cal-head" aria-hidden="true">${week.map((x) => `<span>${esc(x)}</span>`).join("")}</div>
+    <div class="cal">${cells.join("")}</div>
+    <ul class="cal-key">${["held", "kept", "lapse", "spiral"].map((l) => `<li><i class="${l}" aria-hidden="true"></i>${LEVEL[l].name}</li>`).join("")}</ul>
+    <p class="small faint">Judged by your Contract: ${cooldown()} minutes off-screen after a loss, done after ${plural(lossStop(), "loss", "losses")} in a row. <button class="link small" type="button" data-act="contract">Change</button></p>
+  </div>`];
+
+  const d = S.dayPick && scores.get(S.dayPick);
+  if (d) {
+    // Today's money stays hidden for traders who hide P&L while trading; finished days show it, as in the Week tab.
+    const showPnl = d.key !== todayKey || !S.profile.hidePnl;
+    const date = new Date(`${d.key}T12:00`).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+    parts.push(`<div class="card day-card ${d.level}" id="day-card"><div class="step-tag">${esc(date)}</div>
+      <h3>${d.net > 0 && d.broken ? "A lucky win" : LEVEL[d.level].name}</h3>
+      <p class="small soft">${dayStory(d)}</p>
+      ${dayRules(d)}
+      ${d.trades ? `<p class="small faint num" style="margin-top:12px">The money that day: ${showPnl ? money(d.net, cur(), { sign: true }) : "hidden while you trade"}</p>` : ""}
+      <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:700;font-size:13.5px">${d.entries.length === 1 ? "The entry" : `All ${d.entries.length} entries`}</summary>
+        <ul class="entries" style="margin-top:8px">${[...d.entries].reverse().map((e) => entryRow(e, showPnl)).join("")}</ul></details></div>`);
+  }
+  if (m.days) {
+    parts.push(`<div class="card"><div class="step-tag">02 / What the money hides</div>
+      <div class="stat-grid">
+        ${stat("Good losses", m.goodLosses, { sub: "days you lost money and kept every rule" })}
+        ${stat("Lucky wins", m.luckyWins, { red: m.luckyWins > 0, sub: "days you broke a rule and got paid" })}
+        ${stat("Back on track", m.slips ? `${m.bounced} of ${m.slips}` : "–", { sub: m.slips ? "off days followed by a day by the rules" : "no off day to recover from yet" })}
+        ${stat("Most broken", m.mostBroken ? plural(m.mostBroken.days, "day") : "–", { red: !!m.mostBroken, sub: m.mostBroken ? RULE_NAME[m.mostBroken.rule] : "no rule broken this month" })}
+      </div></div>`);
+  }
+  $("month-body").innerHTML = parts.join("");
+}
+$("month-body").addEventListener("click", (ev) => {
+  const cell = ev.target.closest("button[data-day]");
+  if (cell) {
+    S.dayPick = cell.dataset.day;
+    renderMonth();
+    $("month-body").querySelector(`[data-day="${S.dayPick}"]`)?.focus({ preventScroll: true });
+    const card = $("day-card"); // on a phone the day opens below the calendar: bring it into view
+    if (card && card.getBoundingClientRect().top > innerHeight - 160) card.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    return;
+  }
+  if (ev.target.closest("[data-act='contract']")) { $("open-settings").click(); $("set-cooldown").focus(); return; }
+  openEditFromClick(ev);
+});
+$("mo-prev").addEventListener("click", () => { S.monthOffset -= 1; S.dayPick = null; S.monthError = false; renderMonth(); });
+$("mo-next").addEventListener("click", () => { S.monthOffset = Math.min(0, S.monthOffset + 1); S.dayPick = null; renderMonth(); });
+
 // ---------- edit / delete an entry ----------
 function toLocalInput(d) {
   const pad = (n) => String(n).padStart(2, "0");
@@ -946,7 +1106,7 @@ function toLocalInput(d) {
 function openEditFromClick(ev) {
   const row = ev.target.closest("button.entry");
   if (!row) return;
-  const e = S.entries.find((x) => x.id === row.dataset.id);
+  const e = findEntry(row.dataset.id);
   if (!e) return;
   S.editing = e;
   const trade = e.kind === "trade";
@@ -976,6 +1136,8 @@ $("edit-save").addEventListener("click", () => {
   const note = $("edit-note").value.trim().slice(0, 280);
   patch.note = note ? note : deleteField();
   updateDoc(doc(tradesCol(), e.id), patch).catch((err) => toast(writeError(err)));
+  dropOlder(); // an older month is re-read with the change in it
+  if (S.tab === "month") renderAll();
   $("d-edit").close();
   toast("Saved.");
 });
@@ -987,7 +1149,9 @@ $("edit-delete").addEventListener("click", async () => {
   const old = snap?.exists() ? snap.data() : null;
   deleteDoc(ref).catch((err) => toast(writeError(err)));
   $("d-edit").close();
-  toast("Deleted.", old ? () => setDoc(ref, { ...old, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }).catch(() => {}) : null);
+  const reread = () => { dropOlder(); if (S.tab === "month") renderAll(); };
+  reread();
+  toast("Deleted.", old ? () => { setDoc(ref, { ...old, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }).catch(() => {}); reread(); } : null);
 });
 
 // ---------- settings ----------
@@ -1057,7 +1221,7 @@ $("set-delete").addEventListener("click", async () => {
 // Tab keyboard support: arrow keys move between Today and Week.
 document.querySelector(".tabs").addEventListener("keydown", (ev) => {
   if (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight") return;
-  const next = S.tab === "today" ? "week" : "today";
+  const next = TABS[(TABS.indexOf(S.tab) + (ev.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length];
   setTab(next);
   $(`tab-${next}`).focus();
 });
