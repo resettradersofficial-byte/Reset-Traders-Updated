@@ -133,11 +133,18 @@ function toast(text, undo) {
   const btn = $("toast-undo");
   btn.hidden = !undo;
   btn.onclick = undo ? () => { hideToast(); undo(); } : null;
+  placeToast();
   $("toast").classList.add("show");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(hideToast, undo ? 6000 : 3500);
 }
 function hideToast() { $("toast").classList.remove("show"); }
+// An open dialog covers the page and blocks taps on it, so the toast (and its Undo) lives inside the top one.
+function placeToast() {
+  const home = [...document.querySelectorAll("dialog[open]")].pop() || document.body;
+  if ($("toast").parentNode !== home) home.append($("toast"));
+}
+document.querySelectorAll("dialog").forEach((d) => d.addEventListener("close", placeToast));
 
 function writeError(err) {
   return err?.code === "permission-denied"
