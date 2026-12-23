@@ -17,8 +17,8 @@ if (root) {
     const p = clamp((line - box.top) / box.height);
     list.style.setProperty('--p', p.toFixed(3));
     if (!calm.matches) body.style.setProperty('--turn', (-9 + 15 * p).toFixed(2) + 'deg');
-    // Last step: the weekly report scrolls down to the money card as you scroll.
-    const last = steps[steps.length - 1].getBoundingClientRect(), page = pages[pages.length - 1];
+    // The weekly report scrolls down to the money card while its step is read.
+    const page = pages.find(p => p.querySelector(".pan")), last = steps[pages.indexOf(page)].getBoundingClientRect();
     const tall = [...page.querySelectorAll('.pan')].find(i => i.offsetHeight);
     if (tall) page.style.setProperty('--pan', (Math.max(0, tall.offsetHeight * .955 - view.clientHeight) * clamp((line - 60 - last.top) / Math.max(80, line - 60 - innerHeight + last.height))).toFixed(1));
   };

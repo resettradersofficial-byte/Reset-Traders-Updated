@@ -31,7 +31,8 @@
   .jr-steps::before, .jr-steps::after { content: ""; position: absolute; left: 6px; top: 10px; bottom: 10px; width: 2px; border-radius: 2px; background: var(--line); }
   .jr-steps::after { background: linear-gradient(var(--hijack) 25%, var(--cta) 62%); clip-path: inset(0 0 calc(100% - var(--p, 0) * 100%) 0); }
   .jr-steps li { position: relative; min-height: max(52svh, 330px); transition: opacity .4s; }
-  .jr-steps li:last-child { min-height: max(85svh, 480px); }
+  .jr-steps li.tall { min-height: max(85svh, 480px); }
+  .jr-steps li:last-child { min-height: max(70svh, 420px); }
   .jr-steps li::before { content: ""; position: absolute; z-index: 1; left: -38px; top: 4px; width: 14px; height: 14px; border-radius: 50%; background: var(--bg); border: 2px solid #4a4452; box-sizing: border-box; transition: background .3s, border-color .3s; }
   .jr-steps li.done::before { border-color: var(--dot, var(--hijack)); background: var(--dot, var(--hijack)); }
   .jr-steps li:nth-child(n + 3) { --dot: var(--cta); }
