@@ -65,7 +65,7 @@
   })();
 </script>
 <link rel="stylesheet" href="assets/v2/tokens.css">
-<link rel="stylesheet" href="assets/v2/hero.css">
+<link rel="stylesheet" href="assets/v2/hero.css?v=20261228">
 <link rel="stylesheet" href="assets/v2/seats.css?v=20261218">
 <link rel="stylesheet" href="assets/v2/journal.css?v=20261223">
 <script type="importmap">
@@ -79,6 +79,7 @@
 <script type="module" src="assets/checkout/checkout.js?v=20261217a"></script>
 <script type="module" src="assets/v2/seats.js?v=20261218"></script>
 <script type="module" src="assets/v2/journal.js?v=20261223"></script>
+<script type="module" src="assets/v2/sample.js?v=20261228"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -370,6 +371,7 @@
           <li><b>Guided audio and a printable workbook.</b> Press play on the Pause when a trade goes red. Your contract, the logs and the weekly review, ready to print.</li>
           <li><b>Bonus: the 1% Strategy.</b> Not your average fair value gap (FVG) setup. A clean setup to practise your rules on, so you can tell a bad trade from a broken rule. Every variation, free.</li>
         </ul>
+        <p class="sample-jump"><a class="link" href="#sample">Watch a free lesson before you buy <span aria-hidden="true">↓</span></a></p>
       </div>
       <div class="price-card">
         <span class="badge badge-hot" data-founding-label="Founding seats sold out">Founding 100</span>
@@ -384,6 +386,26 @@
         <p class="fine" data-checkout-hide>Founding seats go to the audit list first. Checkout opens soon.</p>
         <button type="button" class="link region-switch" data-region-toggle><span class="only-in">Show prices in $</span><span class="only-intl">Show prices in ₹</span></button>
         <aside class="leo-inline leo-on-paper" data-leo aria-label="A note from Leo"><p>I wish this had existed in my first year.</p><span class="sig">Leo</span></aside>
+      </div>
+    </div>
+
+    <!-- Free lesson: a 1-minute cut of lesson 4.5, then the pitch and the offer with founding prices (swap both videos the day seats sell out). Files in assets/sample/, player in assets/v2/sample.js. -->
+    <div class="wrap sample" id="sample" data-sample-box>
+      <div class="sample-copy">
+        <h3 class="sample-title">Watch a free lesson before you pay.</h3>
+        <p class="sample-sub">Why do you take the revenge trade when you already know it loses? A 1-minute lesson, then what's inside the course. No signup.</p>
+        <div class="only-in">
+          <p class="sample-sub">Every lesson comes in Hinglish and English.</p>
+          <div class="sample-lang" role="group" aria-label="Lesson language">
+            <button type="button" data-sample-lang="hi" aria-pressed="false">Hinglish</button>
+            <button type="button" data-sample-lang="en" aria-pressed="true">English</button>
+          </div>
+        </div>
+      </div>
+      <div class="sample-screen">
+        <video data-sample controls preload="none" playsinline poster="/assets/sample/free-lesson.webp" width="1280" height="720" aria-label="Free lesson: Break it. Don't bury it.">
+          <track kind="captions" srclang="en" label="English" src="/assets/sample/free-lesson-en.vtt">
+        </video>
       </div>
     </div>
 

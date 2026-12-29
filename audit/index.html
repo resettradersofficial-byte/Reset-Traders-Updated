@@ -234,6 +234,20 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .offer-pack { margin: 6px 0 0; padding: 0 0 0 18px; display: grid; gap: 6px; font-size: 15px; }
 .offer-pack .bonus::marker { color: var(--lamp); }
 .offer-pack .bonus b { color: var(--lamp); }
+.offer-sample { margin: 16px 0 0; border: 1px solid var(--line); border-radius: var(--r-md); background: rgba(244, 240, 234, .04); }
+.offer-sample summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 10px 16px; cursor: pointer; list-style: none; font: 700 15px var(--display); color: var(--text); touch-action: manipulation; }
+.offer-sample summary::-webkit-details-marker { display: none; }
+.offer-sample summary::after { content: ""; width: 9px; height: 9px; margin-left: auto; border-right: 2px solid var(--cta); border-bottom: 2px solid var(--cta); transform: translateY(-2px) rotate(45deg); transition: transform .2s; }
+.offer-sample[open] summary::after { transform: translateY(2px) rotate(-135deg); }
+.offer-sample summary:focus-visible { outline: 2px solid var(--cta); outline-offset: 2px; border-radius: var(--r-md); }
+.offer-sample-len { color: var(--muted); font: 500 13.5px var(--body); }
+.offer-sample-sub { margin: 0 16px 10px; color: var(--muted); font-size: 14.5px; }
+.offer-sample-lang { display: inline-flex; gap: 4px; margin: 0 16px 12px; padding: 4px; border-radius: 999px; border: 1px solid var(--line); }
+.offer-sample-lang[hidden] { display: none; }
+.offer-sample-lang button { min-height: 38px; padding: 0 16px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: 500 14px var(--body); cursor: pointer; }
+.offer-sample-lang button[aria-pressed="true"] { background: var(--paper); color: var(--ink); }
+.offer-sample video { display: block; width: calc(100% - 16px); height: auto; aspect-ratio: 16 / 9; margin: 0 8px 8px; border-radius: var(--r-sm); background: #f2efe9; }
+@media (prefers-reduced-motion: reduce) { .offer-sample summary::after { transition: none; } }
 .pf-card-bonus { border-color: rgba(255, 200, 87, .55); }
 .pf-card-bonus b { color: var(--lamp); }
 .pf-sc.on .pf-card:nth-child(3) { animation-delay: 1s; }
@@ -512,6 +526,18 @@ button { font: inherit; color: inherit; cursor: pointer; }
         <li><b>Guided audio and a workbook.</b> Press play on the Pause when a trade goes red.</li>
         <li class="bonus"><b>Bonus: the 1% Strategy.</b> Not your average FVG setup. Every variation, free.</li>
       </ul>
+      <!-- Free lesson: a 1-minute cut of lesson 4.5, then the pitch and the offer with founding prices (swap both videos the day seats sell out). Player in /assets/v2/sample.js. -->
+      <details class="offer-sample" id="offer-sample" data-sample-box>
+        <summary><span>Watch a free lesson</span><span class="offer-sample-len">2 min</span></summary>
+        <p class="offer-sample-sub">A 1-minute lesson on why you take the revenge trade, then what's inside the course.</p>
+        <div class="offer-sample-lang" id="offer-sample-lang" role="group" aria-label="Lesson language" hidden>
+          <button type="button" data-sample-lang="hi" aria-pressed="false">Hinglish</button>
+          <button type="button" data-sample-lang="en" aria-pressed="true">English</button>
+        </div>
+        <video data-sample controls preload="none" playsinline poster="/assets/sample/free-lesson.webp" width="1280" height="720" aria-label="Free lesson: Break it. Don't bury it.">
+          <track kind="captions" srclang="en" label="English" src="/assets/sample/free-lesson-en.vtt">
+        </video>
+      </details>
       <p class="deal"><span class="deal-row"><s class="deal-was" id="offer-std">₹24,999</s><span class="deal-now" id="offer-price">₹4,999</span><span class="deal-tag">Founding 100</span></span></p>
       <div class="buy">
         <label class="res-email" id="res-email-wrap" hidden><span>Your email</span><input id="res-email" type="email" inputmode="email" autocomplete="email" placeholder="you@email.com"></label>
@@ -1013,6 +1039,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
     $('offer-price').textContent = o.price; $('offer-std').textContent = o.was;
     $('journal-price').textContent = JOURNAL_PRICE[r];
     $('offer-region').textContent = o.other; $('offer-region').dataset.region = r;
+    $('offer-sample-lang').hidden = r !== 'in';
     const f = FILM;
     const T = {
       intro: `So you found me. The ${name}.`,
@@ -1298,6 +1325,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 </script>
 <script type="module" src="audit-lead.js?v=20261222f"></script>
 <script type="module" src="/assets/checkout/checkout.js?v=20261217a"></script>
+<script type="module" src="/assets/v2/sample.js?v=20261228"></script>
 
 </body>
 </html>

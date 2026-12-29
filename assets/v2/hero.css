@@ -273,6 +273,21 @@ dialog.profile[open]::backdrop { animation: pf-fade .3s ease both; }
 .leo-on-paper { position: absolute; right: -10px; bottom: -34px; transform: rotate(3deg); background: #fffaf0; border: 1px solid rgba(22, 20, 27, .1); }
 @media (max-width: 899px) { .leo-on-paper { position: static; margin: 18px 0 0 auto; } }
 
+/* Free sample lesson: the real video in a dark screen on Leo's paper. */
+.sample-jump { margin: 22px 0 0; font-size: 15.5px; }
+.reset .sample-jump .link { color: var(--cta-on-paper); }
+.sample { display: grid; gap: 22px; margin-top: clamp(56px, 7vw, 96px); align-items: center; scroll-margin-top: 96px; }
+@media (min-width: 900px) { .sample { grid-template-columns: .72fr 1.28fr; gap: 48px; } }
+.sample-title { margin: 0 0 12px; font: 800 clamp(26px, 3vw, 36px)/1.12 var(--display); letter-spacing: -.02em; color: var(--ink); text-wrap: balance; }
+.sample-sub { margin: 0 0 10px; color: var(--ink-muted); max-width: 46ch; }
+.sample-lang { display: inline-flex; gap: 4px; margin-top: 8px; padding: 4px; border-radius: 999px; background: var(--paper-panel); border: 1px solid rgba(22, 20, 27, .12); }
+.sample-lang button { min-height: 40px; padding: 0 18px; border: 0; border-radius: 999px; background: none; color: var(--ink-muted); font: 500 14.5px var(--body); cursor: pointer; touch-action: manipulation; }
+.sample-lang button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.sample-lang button:focus-visible { outline: 2px solid var(--cta-on-paper); outline-offset: 2px; }
+.sample-screen { padding: clamp(6px, 1vw, 12px); border-radius: clamp(14px, 2vw, 22px); background: var(--ink); box-shadow: 0 34px 70px -34px rgba(22, 20, 27, .65); }
+.sample-screen video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: clamp(8px, 1.2vw, 13px); background: #f2efe9; }
+@media (max-width: 899px) { .sample-screen { margin: 0 -8px; } }
+
 /* ---------- Journal Pro ---------- */
 .journal { padding: clamp(72px, 10vw, 120px) 0 0; }
 .journal .kicker { color: var(--cta); display: flex; align-items: center; gap: 10px; }
