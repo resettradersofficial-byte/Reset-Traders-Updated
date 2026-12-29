@@ -14,9 +14,11 @@ import { writeBatch } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-
 
 const OPENS_MS = Date.parse("2027-01-01T00:00:00+05:30"); // same moment as firestore.rules and the video Worker
 const OPENS_LABEL = "1 January 2027";
-// Hinglish videos sit next to the English ones (reset-1.1.mp4 -> reset-1.1-hi.mp4). While this is false only
-// admins see the language switch; set it to true once every Hinglish file is uploaded and approved.
-const HINGLISH_LIVE = false;
+// Hinglish videos sit next to the English ones (reset-1.1.mp4 -> reset-1.1-hi.mp4). Set this to false to hide
+// the language switch from buyers; admins always see it.
+const HINGLISH_LIVE = true;
+// India starts in Hinglish, everywhere else in English, as on the homepage. The student's own pick always wins.
+const FIRST_LANG = /Calcutta|Kolkata/.test(Intl.DateTimeFormat().resolvedOptions().timeZone || "") ? "hi" : "en";
 const HIJACKS = {
   Rusher: "Gets in early. Can't stand waiting.",
   Performer: "Needs to look good. Hides the red days.",
@@ -294,7 +296,7 @@ $("lesson").addEventListener("click", (e) => {
 
 // ---------- video language (English | Hinglish) ----------
 const hasHinglish = () => HINGLISH_LIVE || S.admin;
-const videoLang = () => (hasHinglish() && store("rt_reset_lang") === "hi" ? "hi" : "en");
+const videoLang = () => (hasHinglish() && (store("rt_reset_lang") || FIRST_LANG) === "hi" ? "hi" : "en");
 function langSwitch() {
   if (!hasHinglish()) return "";
   const now = videoLang();
