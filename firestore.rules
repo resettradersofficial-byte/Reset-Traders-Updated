@@ -60,8 +60,14 @@ service cloud.firestore {
         && userData(request.auth.uid).get("reset", {}).get("status", "") in ["founding", "standard"];
     }
 
+    // Early access for one account before the opening: users/{uid}.reset.early == true. Only admins and
+    // the service account can set it (students cannot write "reset"), and it still needs a paid seat.
+    function hasEarlyAccess() {
+      return userData(request.auth.uid).get("reset", {}).get("early", false) == true;
+    }
+
     function hasResetAccess() {
-      return isAdmin() || (hasResetSeat() && resetOpen());
+      return isAdmin() || (hasResetSeat() && (resetOpen() || hasEarlyAccess()));
     }
 
     function validInactiveSelfProfile(uid) {

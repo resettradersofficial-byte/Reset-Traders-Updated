@@ -5,6 +5,8 @@ const profiles = {
   admin: { role: { stringValue: 'admin' } },
   oldStudent: { role: { stringValue: 'student' }, access: { mapValue: { fields: { active: { booleanValue: true } } } } },
   buyer: { role: { stringValue: 'student' }, access: { mapValue: { fields: { active: { booleanValue: false } } } }, reset: { mapValue: { fields: { status: { stringValue: 'founding' } } } } },
+  early: { role: { stringValue: 'student' }, reset: { mapValue: { fields: { status: { stringValue: 'founding' }, early: { booleanValue: true } } } } },
+  earlyNoSeat: { role: { stringValue: 'student' }, reset: { mapValue: { fields: { early: { booleanValue: true } } } } },
   testSeat: { role: { stringValue: 'student' }, reset: { mapValue: { fields: { status: { stringValue: 'test' } } } } },
   nobody: { role: { stringValue: 'student' } }
 };
@@ -15,6 +17,7 @@ const cases = [
   ['buyer', 'reset-0.1.mp4', BEFORE, false], ['buyer', 'reset-0.1.mp4', AFTER, true], ['buyer', 'IFVG.mp4', AFTER, false],
   ['oldStudent', 'IFVG.mp4', BEFORE, true], ['oldStudent', 'reset-0.1.mp4', AFTER, false],
   ['buyer', 'reset-0.1.vtt', BEFORE, false], ['buyer', 'reset-0.1.vtt', AFTER, true], ['nobody', 'reset-0.1.vtt', AFTER, false],
+  ['early', 'reset-0.1.mp4', BEFORE, true], ['early', 'reset-0.1.vtt', BEFORE, true], ['early', 'IFVG.mp4', BEFORE, false], ['earlyNoSeat', 'reset-0.1.mp4', BEFORE, false],
   ['testSeat', 'reset-0.1.mp4', AFTER, false], ['nobody', 'reset-0.1.mp4', AFTER, false], ['nobody', 'IFVG.mp4', AFTER, false]
 ];
 for (const [who, key, now, want] of cases) assert.equal(await hasAccess(who, 'tok', key, now), want, `${who} ${key} ${now === AFTER ? 'after' : 'before'}`);

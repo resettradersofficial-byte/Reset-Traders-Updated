@@ -14,6 +14,8 @@ const OPENED = RULES.replace("timestamp.value(1798741800000)", "timestamp.value(
 
 const ADMIN = { uid: "admin1", email: "resettradersofficial@gmail.com" };
 const BUYER = { uid: "buyer1", email: "buyer@example.com" };
+const EARLY = { uid: "early1", email: "early@example.com" };
+const EARLYNOSEAT = { uid: "early2", email: "early2@example.com" };
 const STANDARD = { uid: "buyer2", email: "buyer2@example.com" };
 const TESTSEAT = { uid: "tester", email: "tester@example.com" };
 const OLDSTUDENT = { uid: "old1", email: "old@example.com" };
@@ -24,6 +26,8 @@ async function seed(env) {
     const db = ctx.firestore();
     await setDoc(doc(db, "users", ADMIN.uid), { uid: ADMIN.uid, email: ADMIN.email, role: "admin" });
     await setDoc(doc(db, "users", BUYER.uid), { uid: BUYER.uid, email: BUYER.email, role: "student", access: { active: false, source: "checkout_started" }, reset: { status: "founding", opensAt: "2027-01-01" } });
+    await setDoc(doc(db, "users", EARLY.uid), { uid: EARLY.uid, email: EARLY.email, role: "student", access: { active: false, source: "checkout_started" }, reset: { status: "founding", early: true } });
+    await setDoc(doc(db, "users", EARLYNOSEAT.uid), { uid: EARLYNOSEAT.uid, email: EARLYNOSEAT.email, role: "student", access: { active: false, source: "checkout_started" }, reset: { early: true } });
     await setDoc(doc(db, "users", STANDARD.uid), { uid: STANDARD.uid, email: STANDARD.email, role: "student", access: { active: false, source: "checkout_started" }, reset: { status: "standard" } });
     await setDoc(doc(db, "users", TESTSEAT.uid), { uid: TESTSEAT.uid, email: TESTSEAT.email, role: "student", reset: { status: "test" } });
     await setDoc(doc(db, "users", OLDSTUDENT.uid), { uid: OLDSTUDENT.uid, email: OLDSTUDENT.email, role: "student", access: { active: true, source: "razorpay_webhook", grantedAt: Timestamp.now() } });
@@ -50,6 +54,18 @@ describe("before 1 January 2027", () => {
   });
   test("a buyer cannot tick proofs yet", async () => {
     await assertFails(setDoc(doc(as(closed, BUYER), "users", BUYER.uid, "resetProofs", "c0-1-1"), proof()));
+  });
+  test("an early-access buyer can read lessons and tick proofs, and nothing more", async () => {
+    const db = as(closed, EARLY);
+    await assertSucceeds(getDoc(doc(db, "resetLessons", "c0-1")));
+    await assertSucceeds(getDocs(collection(db, "resetModules")));
+    await assertSucceeds(setDoc(doc(db, "users", EARLY.uid, "resetProofs", "c0-1-1"), proof()));
+    await assertFails(setDoc(doc(db, "resetLessons", "c0-1"), { title: "hacked" }));
+    await assertFails(getDoc(doc(db, "users", BUYER.uid)));
+  });
+  test("early access without a paid seat opens nothing, and a buyer cannot give it to themselves", async () => {
+    await assertFails(getDoc(doc(as(closed, EARLYNOSEAT), "resetLessons", "c0-1")));
+    await assertFails(setDoc(doc(as(closed, BUYER), "users", BUYER.uid), { reset: { status: "founding", early: true } }, { merge: true }));
   });
   test("admins can preview everything", async () => {
     await assertSucceeds(getDocs(collection(as(closed, ADMIN), "resetLessons")));

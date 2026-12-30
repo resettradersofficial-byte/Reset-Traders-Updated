@@ -64,7 +64,7 @@ function $(id) {
 // Your Personal Reset lives at /course/ (same login). Open from this moment for paid seats.
 const RESET_OPENS_MS = Date.parse("2027-01-01T00:00:00+05:30");
 function hasOpenResetSeat(profile) {
-  return ["founding", "standard"].includes(profile?.reset?.status) && Date.now() >= RESET_OPENS_MS;
+  return ["founding", "standard"].includes(profile?.reset?.status) && (Date.now() >= RESET_OPENS_MS || profile.reset.early === true);
 }
 
 function setLoginError(message, ok = false) {

@@ -83,7 +83,7 @@ onAuthStateChanged(auth, async (user) => {
     $("wait-text").innerHTML = `We couldn't find a Your Personal Reset seat for <b>${safeText(user.email)}</b>. If you bought one with a different email, sign out and log in with that one. If something looks wrong, <a href="/contact/">write to us</a>.`;
     show("gate-wait"); return;
   }
-  if (!S.admin && Date.now() < OPENS_MS) {
+  if (!S.admin && Date.now() < OPENS_MS && profile.reset.early !== true) { // reset.early: let in before the opening
     $("wait-title").textContent = "Your seat is confirmed";
     $("wait-text").innerHTML = `Your Personal Reset opens on <b>${OPENS_LABEL}</b>. Log in here that day; we'll email you too. Until then, the free <a href="/journal/">Journal Pro</a> is a good place to start logging your hijack.`;
     show("gate-wait"); return;

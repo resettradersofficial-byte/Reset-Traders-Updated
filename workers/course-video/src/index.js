@@ -84,8 +84,9 @@ export async function hasAccess(uid, idToken, key = "", now = Date.now()) {
   const role = f.role?.stringValue;
   if (role === "admin") return true;
   if (key.startsWith(RESET_PREFIX)) {
-    const status = f.reset?.mapValue?.fields?.status?.stringValue;
-    return (status === "founding" || status === "standard") && now >= RESET_OPENS_MS;
+    const reset = f.reset?.mapValue?.fields || {}, status = reset.status?.stringValue;
+    const early = reset.early?.booleanValue === true; // one account let in before the opening (same field as firestore.rules)
+    return (status === "founding" || status === "standard") && (early || now >= RESET_OPENS_MS);
   }
   if (role !== "student") return false;
   const access = f.access?.mapValue?.fields || {};
