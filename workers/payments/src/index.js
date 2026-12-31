@@ -496,7 +496,6 @@ function esc(value) {
 }
 
 export function invoiceHtml(inv) {
-  const opens = new Date(OPENS_AT + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   const row = (label, value) => `<tr><td style="padding:6px 0;color:#6b6575;font-size:13px;width:140px;vertical-align:top">${esc(label)}</td><td style="padding:6px 0;font-size:14px;color:#16141b">${value}</td></tr>`;
   return `<!doctype html>
 <html><body style="margin:0;padding:0;background:#f4f0ea;font-family:Inter,Segoe UI,Arial,sans-serif;color:#16141b">
@@ -520,7 +519,7 @@ export function invoiceHtml(inv) {
 <tr><td style="padding:18px 28px 0">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #eee7dc;border-radius:12px">
     <tr style="background:#faf7f2"><td style="padding:10px 14px;font:700 12px Arial,sans-serif;color:#6b6575;text-transform:uppercase;letter-spacing:.08em">Item</td><td align="right" style="padding:10px 14px;font:700 12px Arial,sans-serif;color:#6b6575;text-transform:uppercase;letter-spacing:.08em">Amount</td></tr>
-    <tr><td style="padding:14px;font-size:14px;line-height:1.5"><b>Your Personal Reset</b> · ${inv.tier === "standard" ? "seat" : "founding seat"}<br><span style="color:#6b6575;font-size:13px">Pre-order. Access in the student portal from ${esc(opens)}. 12 video modules, guided audio, drills for your hijack, Journal Pro and the 1% Strategy.</span></td><td align="right" style="padding:14px;font-size:14px;white-space:nowrap">${esc(money(inv.amount, inv.currency))}</td></tr>
+    <tr><td style="padding:14px;font-size:14px;line-height:1.5"><b>Your Personal Reset</b> · ${inv.tier === "standard" ? "seat" : "founding seat"}<br><span style="color:#6b6575;font-size:13px">The course is open. Access in the student portal starts now. 12 video modules, guided audio, drills for your hijack, Journal Pro and the 1% Strategy.</span></td><td align="right" style="padding:14px;font-size:14px;white-space:nowrap">${esc(money(inv.amount, inv.currency))}</td></tr>
     <tr><td style="padding:12px 14px;border-top:1px solid #eee7dc;font:800 15px Arial,sans-serif">Total paid</td><td align="right" style="padding:12px 14px;border-top:1px solid #eee7dc;font:800 15px Arial,sans-serif;white-space:nowrap">${esc(money(inv.amount, inv.currency))}</td></tr>
   </table>
 </td></tr>
@@ -532,7 +531,7 @@ export function invoiceHtml(inv) {
   </table>
 </td></tr>
 <tr><td style="padding:18px 28px 28px">
-  <p style="margin:0;padding:14px 16px;border-radius:12px;background:#f4f7ff;color:#16141b;font-size:13.5px;line-height:1.6">Your seat is confirmed. On ${esc(opens)}, log in at <a href="https://www.resettraders.com/portal.html" style="color:#1f4fd1">resettraders.com/portal.html</a> with this email and the password you created at checkout. If the course is not open by then, reply to this email for a full refund.</p>
+  <p style="margin:0;padding:14px 16px;border-radius:12px;background:#f4f7ff;color:#16141b;font-size:13.5px;line-height:1.6">Your seat is confirmed and the course is open. Log in at <a href="https://www.resettraders.com/portal.html" style="color:#1f4fd1">resettraders.com/portal.html</a> with this email and the password you created at checkout, and start with the first video. If you can't get in, reply to this email.</p>
   <p style="margin:14px 0 0;color:#8a8494;font-size:12px;line-height:1.6">Educational content only, not investment advice. Trading involves risk. Terms: www.resettraders.com/legal.html</p>
 </td></tr>
 </table>
@@ -548,7 +547,7 @@ async function issueInvoice(env, token, { payment, storedOrder, test, paidAt }) 
   const n = await firestoreIncrement(env, token, "site/invoices", test ? "test" : "count", 1);
   const date = new Date(paidAt);
   const inv = {
-    number: `${test ? "TEST-" : "RT-"}${date.getUTCFullYear()}-${String(n).padStart(4, "0")}`,
+    number: `${test ? "TEST-" : "RT-"}${date.toLocaleDateString("en-GB", { year: "numeric", timeZone: "Asia/Kolkata" })}-${String(n).padStart(4, "0")}`,
     date: date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" }),
     name: storedOrder.name,
     email: storedOrder.email,
