@@ -70,13 +70,13 @@ function build() {
       <p class="rtc-k" id="rtc-left">Founding seat · first 100</p>
       <h2 id="rtc-title">Your Personal Reset</h2>
       <p class="rtc-price"><b id="rtc-now">…</b><s id="rtc-was"></s></p>
-      <p class="rtc-sub">Pay now, start on ${CFG.opensLabel}. 12 video modules, guided audio, drills for your hijack, Journal Pro and the 1% Strategy.</p>
+      <p class="rtc-sub">The course is open. Pay and start today. 12 video modules, guided audio, drills for your hijack, Journal Pro and the 1% Strategy.</p>
       <form id="rtc-form" novalidate>
         <label>Full name<input type="text" name="name" autocomplete="name" required maxlength="120"></label>
         <label>Email<input type="email" name="email" autocomplete="email" required maxlength="200"></label>
         <label>Phone (WhatsApp)<input type="tel" name="phone" autocomplete="tel" required maxlength="20" placeholder="+91 98765 43210"></label>
         <label>Create a password for the student portal<input type="password" name="password" autocomplete="new-password" required minlength="8" maxlength="128"></label>
-        <label class="rtc-agree"><input type="checkbox" name="agree" required><span>I agree to the <a href="/legal.html#terms" target="_blank" rel="noopener">Terms</a>. The course opens on ${CFG.opensLabel}; if it doesn't, I get a full refund.</span></label>
+        <label class="rtc-agree"><input type="checkbox" name="agree" required><span>I agree to the <a href="/legal.html#terms" target="_blank" rel="noopener">Terms</a>. The course is open and my access starts when I pay, so the sale is final.</span></label>
         <button class="rtc-go" type="submit" id="rtc-go">Pay securely</button>
         <p class="rtc-msg" id="rtc-msg" role="status"></p>
         <button class="rtc-forgot" type="button" id="rtc-forgot" hidden>Email me a link to reset that password</button>
@@ -87,7 +87,7 @@ function build() {
       <button type="button" class="rtc-x" data-rtc-close aria-label="Close">×</button>
       <p class="rtc-k">Payment received</p>
       <h2>Your seat is confirmed.</h2>
-      <p>The course opens on <b>${CFG.opensLabel}</b>. Log in to the student portal with <b id="rtc-done-email"></b> and your portal password. Your receipt is on its way by email.</p>
+      <p>The course is open. Log in to the student portal with <b id="rtc-done-email"></b> and your portal password to start. Your receipt is on its way by email.</p>
       <a class="rtc-go" href="/portal.html">Go to the student portal</a>
     </div>`;
   document.body.appendChild(dlg);

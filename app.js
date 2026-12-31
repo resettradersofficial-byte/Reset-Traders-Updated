@@ -401,7 +401,7 @@ function answerChat(text) {
     return "Yes, prop-firm traders are a core audience. The hijack shows up right at the daily drawdown limit and the evaluation deadline. Start with the free Reset Audit; international pricing is in USD.";
   }
   if (has("course", "courses", "program", "offer", "inside", "videos", "lesson", "lessons")) {
-    return "It starts with the free Reset Audit. Next is Your Personal Reset, the psychology video course: founding seats are on sale now and the course opens on 1 January 2027. Elite Mentorship is 1:1 and by application only.";
+    return "It starts with the free Reset Audit. Next is Your Personal Reset, the psychology video course: it is open now, and founding seats are on sale on the homepage. Elite Mentorship is 1:1 and by application only.";
   }
   if (has("price", "pricing", "cost", "fee", "fees", "elite")) {
     return "The Reset Audit is free. Your Personal Reset has a founding price of ₹4,999 in India or $69 internationally for the first 100 traders, then ₹24,999 / $297. Elite Mentorship is by application: a short form, then a call where you get the full details.";

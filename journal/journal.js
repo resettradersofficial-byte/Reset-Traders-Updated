@@ -923,7 +923,7 @@ function offerCard(h, c) {
     <p class="small soft">12 video modules with drills made for the ${h}. Seats include 3 months of Journal Pro free when paid plans start (it stays free during the beta).</p>
     <p class="price"><s>${pr.was}</s><b>${pr.now}</b><span class="small faint">founding price</span></p>
     <a class="btn" href="/?buy=1&amp;region=${pr.region}#reset" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none">Buy my founding seat →</a>
-    <p class="small faint" style="margin-top:10px">Pay now, start on 1 January 2027. Full refund if it doesn't open by then.</p>
+    <p class="small faint" style="margin-top:10px">The course is open. Pay and start today.</p>
   </div>`;
 }
 

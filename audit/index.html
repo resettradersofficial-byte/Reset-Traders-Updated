@@ -1194,7 +1194,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   // When checkout is on (assets/checkout/config.js), the button buys the seat; otherwise it reserves one.
   if (window.RT_CHECKOUT && window.RT_CHECKOUT.active) {
     $('buy-btn').textContent = 'Buy my founding seat';
-    document.querySelector('#buy-btn ~ .buy-fine').textContent = 'Pay now, start on ' + window.RT_CHECKOUT.opensLabel + '. Full refund if it doesn’t open by then.';
+    document.querySelector('#buy-btn ~ .buy-fine').textContent = 'The course is open. Pay and start today.';
     $('buy-btn').addEventListener('click', () => {
       const api = window.ResetAudit || {};
       if (window.RTCheckout) window.RTCheckout.open({ region: $('offer-region').dataset.region || offerRegion(), email: api.knownEmail ? api.knownEmail() : '' });
@@ -1324,7 +1324,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 })();
 </script>
 <script type="module" src="audit-lead.js?v=20261222f"></script>
-<script type="module" src="/assets/checkout/checkout.js?v=20261217a"></script>
+<script type="module" src="/assets/checkout/checkout.js?v=20270101"></script>
 <script type="module" src="/assets/v2/sample.js?v=20261228"></script>
 
 </body>
