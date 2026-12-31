@@ -1,5 +1,5 @@
 // Your Personal Reset access rules, tested before and after the opening moment.
-// "After" uses the same rules with the opening time moved to 1970, in a second emulator project.
+// "Before" and "after" use the same rules with the opening time moved to 2100 and to 1970, in two emulator projects.
 // Run from repo root:
 //   npx firebase-tools emulators:exec --only firestore --project demo-resettraders "npm --prefix tests/rules test"
 import { readFileSync } from "node:fs";
@@ -11,6 +11,7 @@ import { deleteDoc, doc, getDoc, getDocs, collection, serverTimestamp, setDoc, T
 const RULES = readFileSync(new URL(process.env.RULES_FILE || "../../firestore.rules", import.meta.url), "utf8");
 assert.ok(RULES.includes("timestamp.value(1798741800000)"), "opening moment is 1 January 2027 00:00 IST");
 const OPENED = RULES.replace("timestamp.value(1798741800000)", "timestamp.value(0)");
+const CLOSED = RULES.replace("timestamp.value(1798741800000)", "timestamp.value(4102444800000)"); // 2100: "before" still works now that the real date has passed
 
 const ADMIN = { uid: "admin1", email: "resettradersofficial@gmail.com" };
 const BUYER = { uid: "buyer1", email: "buyer@example.com" };
@@ -40,7 +41,7 @@ const proof = (id = "c0-1-1") => ({ proofId: id, lessonId: "c0-1", doneAt: serve
 
 let closed, opened;
 before(async () => {
-  closed = await initializeTestEnvironment({ projectId: "demo-reset-closed", firestore: { rules: RULES, host: "127.0.0.1", port: 8085 } });
+  closed = await initializeTestEnvironment({ projectId: "demo-reset-closed", firestore: { rules: CLOSED, host: "127.0.0.1", port: 8085 } });
   opened = await initializeTestEnvironment({ projectId: "demo-reset-opened", firestore: { rules: OPENED, host: "127.0.0.1", port: 8085 } });
   await seed(closed); await seed(opened);
 });
